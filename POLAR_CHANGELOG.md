@@ -85,6 +85,9 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ### Fixed
 
+- With PolarDB 15, LSN wait timeouts were treated as ordinary backend errors:
+  `pgsql-polardb_action_lsn_timeout` was not applied and they were counted as
+  backend errors in statistics (XCOM-271)
 - Queries on long-lived client sessions could fail with `Max connect timeout
   reached while reaching hostgroup ... after 0ms` once the session had been
   connected to the backend longer than `pgsql-connect_timeout_server_max`

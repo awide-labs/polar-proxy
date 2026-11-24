@@ -105,7 +105,7 @@ These two are file-static, not class members. They live only in the `.cpp`.
 
 | Helper | Defined | Responsibility |
 |--------|---------|----------------|
-| `bool polardb_is_lsn_wait_timeout_result(const PGresult* result)` | `PgSQL_PolarDB_Notices.cpp` | Return true only when both `PG_DIAG_MESSAGE_DETAIL` equals `POLARDB_LSN_WAIT_TIMEOUT_DETAIL` and `PG_DIAG_SOURCE_FUNCTION` equals `polar_proxy_wait_for_lsn`. |
+| `bool polardb_is_lsn_wait_timeout_result(const PGresult* result)` | `PgSQL_PolarDB_Notices.cpp` | Return true when `PG_DIAG_MESSAGE_DETAIL` equals `POLARDB_LSN_WAIT_TIMEOUT_DETAIL`.|
 | `static void polardb_account_wrapper_set_error(PgSQL_Connection* conn, const PGresult* result, const char* msg)` | `PgSQL_Connection.cpp:182` | When a wrapper SET (or the user query after wrapper consumption) errors, decide whether it is a PolarDB wait timeout and, if so, account it; then mark the wrap-state state as failed so consumption stops. |
 
 `polardb_handle_notice()` itself is **declared** in this file (`PgSQL_Connection.cpp:38`) but **defined** in `lib/PgSQL_PolarDB_Notices.cpp:225` (see [08-WAIT-TIMEOUT-AND-NOTICES.md](08-WAIT-TIMEOUT-AND-NOTICES.md)).
@@ -335,14 +335,12 @@ The comment at `PgSQL_Connection.cpp:241-245` explains the "wait active" conditi
 
 ### 5.5 The structured timeout marker (no text matching)
 
-ProxySQL does **not** match human-readable WARNING/ERROR text, because user SQL could fabricate it. It requires two exact PostgreSQL diagnostics:
+ProxySQL does **not** match human-readable WARNING/ERROR text, because user SQL could fabricate it. It requires one exact PostgreSQL diagnostic field:
 
 ```
 include/PgSQL_PolarDB.h:186-187
   static constexpr const char* POLARDB_LSN_WAIT_TIMEOUT_DETAIL =
       "polar_proxy_lsn_wait_timeout";
-  static constexpr const char* POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION =
-      "polar_proxy_wait_for_lsn";
 ```
 
 The connection-side check is `polardb_is_lsn_wait_timeout_result()`:
@@ -350,13 +348,10 @@ The connection-side check is `polardb_is_lsn_wait_timeout_result()`:
 ```
 PgSQL_PolarDB_Notices.cpp
   const char* detail = result ? PQresultErrorField(result, PG_DIAG_MESSAGE_DETAIL) : nullptr;
-  const char* source = result ? PQresultErrorField(result, PG_DIAG_SOURCE_FUNCTION) : nullptr;
-  return detail && source &&
-      strcmp(detail, POLARDB_LSN_WAIT_TIMEOUT_DETAIL) == 0 &&
-      strcmp(source, POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION) == 0;
+  return detail && strcmp(detail, POLARDB_LSN_WAIT_TIMEOUT_DETAIL) == 0;
 ```
 
-The pair separates a real backend wait timeout from ordinary SQLSTATE 57014 cancellation and from user-generated text or DETAIL fields. It is classification evidence on a trusted proxy/backend connection, not authentication. The same helper is used by ERROR and WARNING handling. See [08-WAIT-TIMEOUT-AND-NOTICES.md](08-WAIT-TIMEOUT-AND-NOTICES.md).
+The exact DETAIL marker distinguishes wait timeouts from marker-less SQLSTATE 57014 cancellation and text-only lookalikes. It is classification evidence on a trusted proxy/backend connection, not authentication: a matching DETAIL field alone does not prove who generated it. The same helper is used by ERROR and WARNING handling. See [08-WAIT-TIMEOUT-AND-NOTICES.md](08-WAIT-TIMEOUT-AND-NOTICES.md).
 
 ### 5.6 The notice receiver — inline `add_notice` vs `pending_notices`
 
@@ -470,7 +465,7 @@ future PolarDB15 cancel-session extension.
   marks the first writer position unknown; connect and backend-attach sites are
   lifecycle fallbacks. The flag is never cleared.
 - **Notice ownership is selected before the generic path.** A recognized wait-timeout notice is handled once and returns; ordinary notices use `query_result->add_notice()` when a result exists (`PgSQL_Connection.cpp:3731-3749`).
-- **Two-field timeout provenance, not text.** Classification requires the exact DETAIL token and `PG_DIAG_SOURCE_FUNCTION == "polar_proxy_wait_for_lsn"`. Marker-less SQLSTATE 57014 remains cancellation/statement-timeout ownership and is never replayed on the writer.
+- **Single-field timeout marker, not text.** Classification requires the exact `PG_DIAG_MESSAGE_DETAIL` token. Marker-less SQLSTATE 57014 remains cancellation/statement-timeout ownership and is never replayed on the writer.
 - **Both wrap-state and dispatch state are cleared on cleanup.** `PgSQL_Connection.cpp:4117-4118` resets `dispatch_state` and clears `polardb_query_wrap_state` so a connection returning to the pool carries no stale wrapper state into the next session.
 
 ---

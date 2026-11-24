@@ -57,16 +57,8 @@ static void test_wait_timeout_fields() {
 	}
 	pqSaveMessageField(result, PG_DIAG_MESSAGE_DETAIL,
 		POLARDB_LSN_WAIT_TIMEOUT_DETAIL);
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout fields: DETAIL alone is rejected");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		"client_controlled_function");
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout fields: another source function is rejected");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION);
 	ok(polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout fields: exact DETAIL and source function are accepted");
+		"PolarDB timeout fields: DETAIL is enough for detection");
 	PQclear(result);
 }
 
@@ -913,27 +905,6 @@ static void test_extended_frame_local_error_contract() {
 		"Idle local result: each request emits RFQ without latching extended ownership");
 	ok(ready.describe_does_not_stage_wait,
 		"Extended Describe: backend ownership is tracked without staging W");
-}
-
-static void test_wait_timeout_provenance() {
-	PGresult* result = PQmakeEmptyPGresult(nullptr, PGRES_FATAL_ERROR);
-	ok(result != nullptr, "PolarDB timeout provenance: result fixture created");
-	if (!result) {
-		return;
-	}
-	pqSaveMessageField(result, PG_DIAG_MESSAGE_DETAIL,
-		POLARDB_LSN_WAIT_TIMEOUT_DETAIL);
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout provenance: DETAIL alone is not trusted");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		"client_controlled_function");
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout provenance: forged source function is rejected");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION);
-	ok(polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout provenance: exact DETAIL and source function are accepted");
-	PQclear(result);
 }
 
 static void test_reader_target_selection_counter_contract() {
@@ -2556,7 +2527,6 @@ void run_polardb_consistency_wait_cache_tests() {
 }
 
 void run_polardb_session_state_tests() {
-	test_wait_timeout_provenance();
 	test_extended_wait_notice_owner_contract();
 	test_extended_wait_cleanup_boundaries();
 	test_query_cancellation_is_not_retried();

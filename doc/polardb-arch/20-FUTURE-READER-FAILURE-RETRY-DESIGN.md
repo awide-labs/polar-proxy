@@ -234,7 +234,7 @@ build the failure view   (polardb_reader_failure_view, Failure.cpp:185)
 not a PolarDB reader op?  -> return PASSTHROUGH         (leaves the connection LIVE for upstream)
         |
         v
-classify structured LSN wait evidence and record stats (exact DETAIL + source function)
+classify structured LSN wait evidence and record stats (exact DETAIL marker)
         |
         v
 resolve the WRITER STATE  (LIVE / NOT_STARTED / LOST)   (polardb_resolve_writer_state, Failure.cpp:248)
@@ -355,7 +355,7 @@ non-overlapping: `split_reads_fallback` means a split read was never dispatched,
 
 ## 10. Wait-timeout evidence and CSN boundary
 
-The current model recognizes only a PolarDB LSN wait timeout carrying both pieces of structured provenance: `PG_DIAG_MESSAGE_DETAIL=polar_proxy_lsn_wait_timeout` and source function `polar_proxy_wait_for_lsn`. Human-readable error text is never sufficient. A `57014` without that marker is cancellation or `statement_timeout`; it is forwarded and is never replayed on the writer.
+The current model recognizes a PolarDB LSN wait timeout by the exact structured marker `PG_DIAG_MESSAGE_DETAIL=polar_proxy_lsn_wait_timeout`. Human-readable error text is never sufficient. A `57014` without that marker is cancellation or `statement_timeout`; it is forwarded and is never replayed on the writer.
 
 CSN timeout handling is not wired in this branch. CSN remains a separate, incomplete, experimental feature that needs its own structured marker, server contract, policy tests, and runtime validation before it can enter this classifier. See [18-FUTURE-CSN-DESIGN.md](18-FUTURE-CSN-DESIGN.md).
 
@@ -386,7 +386,7 @@ and simple-query transaction-split reads in this branch.
 
 ```
 1. client (in txn) issues a read; pipeline offloads it to a replica with a wait wrapper
-2. replica wait times out strictly -> ErrorResponse SQLSTATE 57014 with DETAIL `polar_proxy_lsn_wait_timeout` and source `polar_proxy_wait_for_lsn`; reusable=true; rc==-1
+2. replica wait times out strictly -> ErrorResponse SQLSTATE 57014 with DETAIL `polar_proxy_lsn_wait_timeout`; reusable=true; rc==-1
 3. polardb_capture_outcome: reusable=true, no result started, exact structured marker present -> is_timeout=true
 4. polardb_on_failure:
       writer state = LIVE  (a connected writer holds the txn)
