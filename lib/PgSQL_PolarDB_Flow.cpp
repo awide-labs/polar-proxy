@@ -353,6 +353,14 @@ static bool polardb_normalized_sets_session_isolation_default(
 		normalized.find("defaulttransactionisolation") != std::string::npos;
 }
 
+static bool polardb_normalized_sets_txn_isolation(
+		const std::string& normalized) {
+	return normalized.rfind("settransaction", 0) == 0 ||
+		normalized.rfind("setlocaltransaction", 0) == 0 ||
+		normalized.rfind("setsessiontransaction", 0) == 0 ||
+		normalized.rfind("setsessioncharacteristics", 0) == 0;
+}
+
 static bool polardb_normalized_sets_proxysql_polardb_variable(
 		const std::string& normalized) {
 	return normalized.rfind("setproxysqlpolardb", 0) == 0;
@@ -691,7 +699,9 @@ void PgSQL_Session::polardb_observe_route_inputs(
 	if (mentions_non_read_committed) {
 		polardb_note_txn_non_read_committed("set_transaction_isolation");
 	}
-	if (is_in_transaction() && !proxysql_polardb_set) {
+
+	if (is_in_transaction() && !proxysql_polardb_set &&
+			!polardb_normalized_sets_txn_isolation(normalized)) {
 		// SET LOCAL and transaction-scoped SET change backend-local state on
 		// the primary transaction connection. Until replay of that state is
 		// modeled, pre-write reader waits must stay on the primary.

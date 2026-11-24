@@ -2290,6 +2290,33 @@ static void test_collect_is_const_stable_snapshot() {
 		ok(!sess.polardb_txn_wait_safety.local_state_changed,
 			"PolarDB observe: ProxySQL-owned in-transaction SET does not dirty reader-wait state");
 
+		const char isolation_set[] =
+			"SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
+		sess.CurrentQuery.query_parser_free();
+		sess.CurrentQuery.begin(
+			(unsigned char*)const_cast<char*>(isolation_set),
+			strlen(isolation_set) + 1,
+			false);
+		sess.CurrentQuery.PgQueryCmd = PGSQL_QUERY_SET;
+		sess.polardb_observe_route_inputs(writer_hg);
+		ok(!sess.polardb_txn_wait_safety.local_state_changed,
+			"PolarDB observe: in-transaction SET TRANSACTION ISOLATION LEVEL does not dirty reader-wait state");
+
+		const char isolation_serializable_set[] =
+			"SET TRANSACTION ISOLATION LEVEL SERIALIZABLE";
+		sess.CurrentQuery.query_parser_free();
+		sess.CurrentQuery.begin(
+			(unsigned char*)const_cast<char*>(isolation_serializable_set),
+			strlen(isolation_serializable_set) + 1,
+			false);
+		sess.CurrentQuery.PgQueryCmd = PGSQL_QUERY_SET;
+		sess.polardb_observe_route_inputs(writer_hg);
+		ok(!sess.polardb_txn_wait_safety.local_state_changed &&
+				sess.polardb_txn_wait_safety.non_read_committed,
+			"PolarDB observe: in-transaction SET TRANSACTION ISOLATION LEVEL SERIALIZABLE still blocks reader waits");
+
+		sess.polardb_txn_wait_safety.non_read_committed = false;
+		sess.polardb_txn_wait_safety.local_state_changed = false;
 		const char backend_set[] = "SET TimeZone = 'UTC'";
 		sess.CurrentQuery.query_parser_free();
 		sess.CurrentQuery.begin(
@@ -2302,6 +2329,8 @@ static void test_collect_is_const_stable_snapshot() {
 			"PolarDB observe: backend-visible in-transaction SET dirties reader-wait state");
 	} else {
 		ok(1, "PolarDB observe: ProxySQL-owned SET skipped without transaction manager");
+		ok(1, "PolarDB observe: SET TRANSACTION ISOLATION LEVEL skipped without transaction manager");
+		ok(1, "PolarDB observe: SET TRANSACTION ISOLATION LEVEL SERIALIZABLE skipped without transaction manager");
 		ok(1, "PolarDB observe: backend-visible SET skipped without transaction manager");
 	}
 }

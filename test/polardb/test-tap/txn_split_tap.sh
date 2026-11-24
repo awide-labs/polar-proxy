@@ -15,7 +15,7 @@ source "$SCRIPT_DIR/../common/env.sh"
 # shellcheck source=../lib/tap_core.sh
 source "$SCRIPT_DIR/../lib/tap_core.sh"
 
-PLAN=24
+PLAN=25
 FAIL=0
 PROXYSQL_DATA_DIR="${PROXYSQL_DATA_DIR:-$(polardb_proxy_sharded_data_dir "$POLARDB_RUNTIME_DIR/proxysql_txn_split_tap")}"
 export PROXYSQL_DATA_DIR
@@ -30,7 +30,7 @@ ORIGINAL_POLAR_PROXY_WAIT_TIMEOUT_MS=""
 # stay backend-exclusive on a shared topology.
 split_cases_for_group() {
 	case "$1" in
-	split-core-positive) printf '%s\n' "6 7 8 10 12 13 14 21 22 26" ;;
+	split-core-positive) printf '%s\n' "6 7 8 10 12 13 14 21 22 26 27" ;;
 	split-warmup) printf '%s\n' "9 11 17 18 19 20 23 24 25" ;;
 	split-timeout) printf '%s\n' "15 16" ;;
 	*)
@@ -231,6 +231,12 @@ verify_split_trace() {
 		tap_trace_must_have "$log_file" "PolarDB TXN_WAIT: pre-write reader waits blocked by transaction local state" || trace_ok=1
 		tap_trace_must_have "$log_file" "PolarDB PLAN: transaction pre-write reader wait blocked read_committed=1 local_state_clean=0" || trace_ok=1
 		tap_trace_must_not_have "$log_file" "PolarDB TXN_WAIT: prepared" || trace_ok=1
+		tap_trace_must_not_have "$log_file" "PolarDB PLAN: REPLICA_TXN_SPLIT planned" || trace_ok=1
+		;;
+	readonly_set_isolation)
+		tap_trace_must_count_ge "$log_file" "PolarDB PLAN: transaction pre-write read -> reader wait path" 1 || trace_ok=1
+		tap_trace_must_count_ge "$log_file" "PolarDB TXN_WAIT: prepared" 1 || trace_ok=1
+		tap_trace_must_not_have "$log_file" "PolarDB TXN_WAIT: pre-write reader waits blocked by transaction local state" || trace_ok=1
 		tap_trace_must_not_have "$log_file" "PolarDB PLAN: REPLICA_TXN_SPLIT planned" || trace_ok=1
 		;;
 	route_primary)
@@ -452,6 +458,7 @@ run_selected_split_case 10 "Locking Read Veto" "for_update" 10
 run_selected_split_case 12 "Read-Only Transaction" "readonly" 12
 run_selected_split_case 21 "Read-Only Transaction Repeatable Read Veto" "readonly_repeatable" 21
 run_selected_split_case 22 "Read-Only Transaction SET LOCAL Veto" "readonly_set_local" 22
+run_selected_split_case 27 "Read-Only Transaction SET ISOLATION LEVEL Reader Wait" "readonly_set_isolation" 27
 run_selected_split_case 13 "Combined Split Workload" "combined" 13
 run_selected_split_case 14 "Route Primary Split Veto" "route_primary" 14
 	run_selected_split_case 15 "Split Timeout Warning Safely Uses Primary" \

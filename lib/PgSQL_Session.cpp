@@ -5523,13 +5523,6 @@ bool PgSQL_Session::handler___status_WAITING_CLIENT_DATA___STATE_SLEEP___handle_
 		&polar_pvar, &polar_value)) {
 		return handle_polardb_internal_set(polar_pvar, polar_value);
 	}
-	if (is_in_transaction()) {
-		// SET inside an explicit transaction is backend-local state unless it
-		// was consumed by the ProxySQL-owned branch above.
-		polardb_note_txn_local_state_change("in_transaction_set");
-	}
-#endif // POLARDB_PROXY
-#if POLARDB_PROXY
 	std::string session_default_isolation;
 	bool session_default_update = false;
 	if (RE2::FullMatch(nq,
@@ -5560,6 +5553,11 @@ bool PgSQL_Session::handler___status_WAITING_CLIENT_DATA___STATE_SLEEP___handle_
 			polardb_config.txn_reader_wait_backend_default_seen = false;
 		}
 		return false;
+	}
+	if (is_in_transaction()) {
+		// SET inside an explicit transaction is backend-local state unless it
+		// was consumed by the ProxySQL-owned branch above.
+		polardb_note_txn_local_state_change("in_transaction_set");
 	}
 #endif // POLARDB_PROXY
 

@@ -292,6 +292,8 @@ class Audit:
             return "readonly_repeatable"
         if "set local veto" in case_line:
             return "readonly_set_local"
+        if "set isolation level" in case_line:
+            return "readonly_set_isolation"
         if "read-only transaction" in case_line:
             return "readonly"
         if "route primary" in case_line:
@@ -682,6 +684,15 @@ class Audit:
                        "SET LOCAL case unexpectedly prepared reader wait")
             self.check(TRACE["plan_txn_split"] not in self.proxy_debug,
                        "SET LOCAL case unexpectedly planned split")
+        elif variant == "readonly_set_isolation":
+            self._check_count_ge(TRACE["txn_wait_plan"], 1,
+                                 "SET ISOLATION LEVEL reader-wait plan count")
+            self._check_count_ge(TRACE["txn_wait_prepared"], 1,
+                                 "SET ISOLATION LEVEL reader-wait prepared count")
+            self.check(TRACE["txn_wait_blocked_local_state"] not in self.proxy_debug,
+                       "SET ISOLATION LEVEL case unexpectedly blocked reader waits")
+            self.check(TRACE["plan_txn_split"] not in self.proxy_debug,
+                       "SET ISOLATION LEVEL case unexpectedly planned split")
         elif variant == "route_primary":
             self.check(TRACE["txn_split_route_primary"] in self.proxy_debug,
                        "missing route=primary split veto trace")
