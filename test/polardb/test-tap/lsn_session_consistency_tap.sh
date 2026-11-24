@@ -79,6 +79,10 @@ STARTED_PROXY=0
 TIMEOUT_EDGE_LAG_SET=0
 EXTENDED_HELPER_BUILD_LOG="${PROXYSQL_DATA_DIR}.extended-helper-build.log"
 
+extended_wait_supported() {
+    [ "${POLARDB_MAJOR_VERSION}" != "15" ]
+}
+
 # admin_sql, proxy_sql, proxy_script, counter, counter_delta, global/runtime
 # variable helpers, trace helpers, debug-fault file helpers, extract_endpoint,
 # set_select_rule_auto, set_select_rule_manual_reader, wait_until and the
@@ -1733,7 +1737,12 @@ case_extended_frame_boundaries() {
     set_select_rule_auto
     set_read_policy eventual replica primary
     set_global_var_runtime "pgsql-polardb_action_replica_error" "error"
-    set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15_wait"
+    if extended_wait_supported; then
+        set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15_wait"
+    else
+        # The first Flush case does not need W; keep it running on PolarDB 15.
+        set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15"
+    fi
 
     out=$(POLARDB_EXTENDED_PIPELINE_FLUSH=1 \
         POLARDB_EXTENDED_RECOVERY_SQL="SELECT 42" \
@@ -1751,6 +1760,19 @@ case_extended_frame_boundaries() {
         diag "extended Flush output: $out"
         diag "extended Flush rc=$rc proxy_alive=$proxy_alive"
         ok 1 "extended Flush error: Sync recovers the same client session"
+    fi
+
+    if ! extended_wait_supported; then
+        skip_ok "extended Flush error: deferred RFQ preserves failed-transaction state" \
+            "requires PolarDB 17 v15_wait protocol extension"
+        skip_ok "extended successful Flush: Sync RFQ protects the next reader read" \
+            "requires PolarDB 17 v15_wait protocol extension"
+        skip_ok "extended local RESET: open-frame write attribution survives until Sync" \
+            "requires PolarDB 17 v15_wait protocol extension"
+        skip_ok "extended multi-operation frame: reader/write batch is pinned to writer" \
+            "requires PolarDB 17 v15_wait protocol extension"
+        set_global_var_runtime "pgsql-polardb_action_replica_error" "primary"
+        return
     fi
 
     # The backend's RFQ after internal error resync is deferred until the client
@@ -2017,6 +2039,11 @@ case_cf3_extended_auto_no_write() {
 # Exercise both one-shot PQexecParams and reused PQprepare/PQexecPrepared paths.
 case_cf3_extended_auto_after_write() {
 	local trace_before trace_ok
+	if ! extended_wait_supported; then
+		skip_ok "CF-3: v15_wait protects PQexecParams and prepared extended reads on a reader" \
+			"requires PolarDB 17 v15_wait protocol extension"
+		return
+	fi
 	set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15_wait"
 	if ensure_extended_helper; then
 		all_extended_modes_ok=1
@@ -3303,36 +3330,41 @@ SQL
                 ok 1 "primary action: timed-out replica read retries on primary"
             fi
 
-            set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15_wait"
-            wait_before=$(counter PolarDB_Wait_LSN_Sent)
-            timeout_before=$(counter PolarDB_Wait_Error_Timeout)
-            lsn_timeout_before=$(counter PolarDB_Wait_Error_LSN_Wait_Timeout)
-            retry_before=$(counter PolarDB_Wait_Reads_Retried_On_Writer)
-            extended_strict_marker="extended_strict_timeout_$$"
-            if ensure_extended_helper; then
-                extended_strict_out=$(POLARDB_EXTENDED_SETUP_SQL="INSERT INTO $TEST_TABLE VALUES (303, '$extended_strict_marker') ON CONFLICT (id) DO UPDATE SET data='$extended_strict_marker'" \
-                    run_extended_query "SELECT data FROM $TEST_TABLE WHERE id=303;" 2>&1)
-                extended_strict_rc=$?
-                wait_after=$(counter PolarDB_Wait_LSN_Sent)
-                timeout_after=$(counter PolarDB_Wait_Error_Timeout)
-                lsn_timeout_after=$(counter PolarDB_Wait_Error_LSN_Wait_Timeout)
-                retry_after=$(counter PolarDB_Wait_Reads_Retried_On_Writer)
-                if [ "$extended_strict_rc" -eq 0 ] &&
-                    printf '%s\n' "$extended_strict_out" | grep -qx "$extended_strict_marker" &&
-                    [ $((wait_after - wait_before)) -ge 1 ] &&
-                    [ $((timeout_after - timeout_before)) -eq 1 ] &&
-                    [ $((lsn_timeout_after - lsn_timeout_before)) -eq 1 ] &&
-                    [ $((retry_after - retry_before)) -eq 1 ]; then
-                    ok 0 "v15_wait extended strict timeout retries on primary after a real W"
-                else
-                    diag "extended strict output: $extended_strict_out"
-                    diag "extended_strict_rc=$extended_strict_rc wait_delta=$((wait_after - wait_before)) timeout_delta=$((timeout_after - timeout_before)) lsn_timeout_delta=$((lsn_timeout_after - lsn_timeout_before)) retry_delta=$((retry_after - retry_before))"
-                    ok 1 "v15_wait extended strict timeout retries on primary after a real W"
-                fi
-            else
-                sed 's/^/#   /' "$EXTENDED_HELPER_BUILD_LOG" 2>/dev/null || true
+            if ! extended_wait_supported; then
                 skip_ok "v15_wait extended strict timeout retries on primary after a real W" \
-                    "cannot build proxysql_extended_protocol_test"
+                    "requires PolarDB 17 v15_wait protocol extension"
+            else
+                set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15_wait"
+                wait_before=$(counter PolarDB_Wait_LSN_Sent)
+                timeout_before=$(counter PolarDB_Wait_Error_Timeout)
+                lsn_timeout_before=$(counter PolarDB_Wait_Error_LSN_Wait_Timeout)
+                retry_before=$(counter PolarDB_Wait_Reads_Retried_On_Writer)
+                extended_strict_marker="extended_strict_timeout_$$"
+                if ensure_extended_helper; then
+                    extended_strict_out=$(POLARDB_EXTENDED_SETUP_SQL="INSERT INTO $TEST_TABLE VALUES (303, '$extended_strict_marker') ON CONFLICT (id) DO UPDATE SET data='$extended_strict_marker'" \
+                        run_extended_query "SELECT data FROM $TEST_TABLE WHERE id=303;" 2>&1)
+                    extended_strict_rc=$?
+                    wait_after=$(counter PolarDB_Wait_LSN_Sent)
+                    timeout_after=$(counter PolarDB_Wait_Error_Timeout)
+                    lsn_timeout_after=$(counter PolarDB_Wait_Error_LSN_Wait_Timeout)
+                    retry_after=$(counter PolarDB_Wait_Reads_Retried_On_Writer)
+                    if [ "$extended_strict_rc" -eq 0 ] &&
+                        printf '%s\n' "$extended_strict_out" | grep -qx "$extended_strict_marker" &&
+                        [ $((wait_after - wait_before)) -ge 1 ] &&
+                        [ $((timeout_after - timeout_before)) -eq 1 ] &&
+                        [ $((lsn_timeout_after - lsn_timeout_before)) -eq 1 ] &&
+                        [ $((retry_after - retry_before)) -eq 1 ]; then
+                        ok 0 "v15_wait extended strict timeout retries on primary after a real W"
+                    else
+                        diag "extended strict output: $extended_strict_out"
+                        diag "extended_strict_rc=$extended_strict_rc wait_delta=$((wait_after - wait_before)) timeout_delta=$((timeout_after - timeout_before)) lsn_timeout_delta=$((lsn_timeout_after - lsn_timeout_before)) retry_delta=$((retry_after - retry_before))"
+                        ok 1 "v15_wait extended strict timeout retries on primary after a real W"
+                    fi
+                else
+                    sed 's/^/#   /' "$EXTENDED_HELPER_BUILD_LOG" 2>/dev/null || true
+                    skip_ok "v15_wait extended strict timeout retries on primary after a real W" \
+                        "cannot build proxysql_extended_protocol_test"
+                fi
             fi
             set_global_var_runtime "pgsql-polardb_proxy_protocol" "v15"
 
