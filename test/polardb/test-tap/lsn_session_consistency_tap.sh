@@ -168,7 +168,6 @@ set_replay_lag_bytes() {
         diag "polar_startup_replay_delay_size=$lag_bytes was set but is not visible on $REPLICA_HOST:$REPLICA_PORT"
         return 1
     fi
-    sleep 1
     return 0
 }
 
@@ -2756,24 +2755,30 @@ SQL
     )
     seed_endpoint=$(last_endpoint_from_output "$seed_out")
 
+    # psql's \! keeps the writing session open. After direct replay catchup,
+    # one read through a throwaway proxy session refreshes its reader LSN cache.
+    export -f direct_sql proxy_sql _replica_replay_reaches_lsn wait_for_replica_replay_catchup wait_until
     bypass_before=$(counter PolarDB_Wait_Wrap_Bypassed)
     fallback_before=$(counter PolarDB_Consistency_Writer_Fallback)
     set_debug_reader_acquire_fault reset_timeout
     reset_marker="reset_timeout_bypass_$$"
     reset_out=$(
-        proxy_script 2>&1 <<SQL
+        DIRECT_PGSSLMODE="$DIRECT_PGSSLMODE" proxy_script 2>&1 <<SQL
 INSERT INTO $TEST_TABLE VALUES (9704, '$reset_marker') ON CONFLICT (id) DO UPDATE SET data='$reset_marker';
-\! sleep 1
+\! bash -c 'wait_for_replica_replay_catchup 20 && echo REPLAY_CATCHUP_OK || echo REPLAY_CATCHUP_FAILED'
+\! bash -c 'proxy_sql "SELECT host(inet_server_addr()) || chr(58) || inet_server_port();"'
 SELECT host(inet_server_addr()) || ':' || inet_server_port() || '|' || data FROM $TEST_TABLE WHERE id=9704;
 SQL
     )
+    export -nf direct_sql proxy_sql _replica_replay_reaches_lsn wait_for_replica_replay_catchup wait_until
     clear_debug_reader_acquire_fault
     bypass_after=$(counter PolarDB_Wait_Wrap_Bypassed)
     fallback_after=$(counter PolarDB_Consistency_Writer_Fallback)
     reset_result=$(last_endpoint_payload_from_output "$reset_out")
     expected_result="$PRIMARY_SERVER_ENDPOINT|$reset_marker"
 
-    if reader_endpoint_matches "$seed_endpoint" &&
+    if printf '%s\n' "$reset_out" | grep -Fxq REPLAY_CATCHUP_OK &&
+        reader_endpoint_matches "$seed_endpoint" &&
         [ "$reset_result" = "$expected_result" ] &&
         [ $((bypass_after - bypass_before)) -ge 1 ] &&
         [ $((fallback_after - fallback_before)) -ge 1 ] &&
@@ -3080,7 +3085,6 @@ case_cf2_cold_reader() {
     insert_reader_servers 12 100
     admin_sql "UPDATE pgsql_replication_hostgroups SET reader_hostgroup=12, consistency_mode='session_lsn', max_lag_bytes=-1, lsn_wait_timeout_ms=5000 WHERE writer_hostgroup=$WRITER_HG;" >/dev/null
     admin_sql "LOAD PGSQL SERVERS TO RUNTIME;" >/dev/null
-    sleep 1
     pool_ok_before=$(pool_value 12 ConnOK)
     pool_queries_before=$(pool_value 12 Queries)
     snapshot_consistency_counters cf2_before
