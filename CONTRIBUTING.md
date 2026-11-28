@@ -201,11 +201,20 @@ existing numbered release. To correct entries post-factum, use a `docs:` or
 ### Skipping Changelog Updates
 
 If a commit with a type that normally requires a changelog update (e.g., `fix:`)
-does not actually introduce user-visible changes (for example, it fixes
-something introduced in a previous commit within the same pull request, or a
-bug in a feature that has not been released yet), add the
+does not actually introduce user-visible changes, add the
 `Skip-changelog: true` footer to the commit message. The `Refs:` footer is
-still required.
+still required. Typical cases:
+
+- The commit fixes something introduced in a previous commit within the same
+  pull request.
+- The commit fixes or changes Polar Proxy functionality that has not been
+  released yet, i.e. is still listed under `## [Unreleased]`. Its existing
+  entry describes the final behavior; update that entry if the change makes
+  it inaccurate.
+
+Fixes to behavior inherited from upstream ProxySQL are user-visible and always
+need an entry, even before the first Polar Proxy release: users of ProxySQL
+already run into these problems.
 
 ```
 fix(polardb): free attached request packet on consistency errors
