@@ -48,7 +48,7 @@ __run-job)
 esac
 
 DEFAULT_SAFE_JOBS="config frontend-output rfq-lifecycle lsn-session global-core global-split split-core split-warmup"
-DEFAULT_EXCLUSIVE_JOBS="global-timeout split-timeout split-failure-policy wait-timeout ssl-hba"
+DEFAULT_EXCLUSIVE_JOBS="global-timeout split-timeout split-failure-policy txn-wait-reader-failure wait-timeout ssl-hba"
 SAFE_JOBS="${POLARDB_TAP_SAFE_JOBS:-$DEFAULT_SAFE_JOBS}"
 EXCLUSIVE_JOBS="${POLARDB_TAP_EXCLUSIVE_JOBS:-$DEFAULT_EXCLUSIVE_JOBS}"
 PARALLEL_JOBS="${POLARDB_TAP_PARALLEL_JOBS:-${JOBS:-4}}"
@@ -190,6 +190,7 @@ split:6,7,8,10,12,13,14,21,22,26 | split-core | parallel | 13 total | txn_split 
 split:9,11,17,18,19,20,23,24,25 | split-warmup | parallel | 10 total | txn_split warmup selected cases
 split:15,16 | split-timeout | backend_exclusive | 3 total | txn_split timeout selected cases
 split-failure-policy | split-failure-policy | backend_exclusive | 19 | txn_split_failure_policy_tap.sh
+txn-wait-reader-failure | txn-wait-reader-failure | backend_exclusive | 10 | txn_wait_reader_failure_tap.sh
 wait-timeout | wait-timeout | backend_exclusive | 69 | wait_timeout_cleanup_tap.sh
 ssl-hba | ssl-hba | backend_exclusive | 13 | ssl_hba_tap.sh
 EOF
@@ -238,6 +239,9 @@ job_command() {
 		;;
 	split-failure-policy)
 		exec "$TAP_DIR/txn_split_failure_policy_tap.sh"
+		;;
+	txn-wait-reader-failure)
+		exec "$TAP_DIR/txn_wait_reader_failure_tap.sh"
 		;;
 	wait-timeout)
 		exec "$TAP_DIR/wait_timeout_cleanup_tap.sh"

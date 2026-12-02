@@ -334,6 +334,13 @@ PolarDB_FailureAction PgSQL_Session::polardb_handle_reader_failure(
 				failure.retry_query.assign(failed_query.QueryPtr, query_size);
 			}
 			failure.request_kind = PolarDB_ReaderRequestKind::WAIT;
+			// CurrentQuery still aliases the SQL text inside this stream client
+			// packet: polardb_begin_txn_wait_read() moved it into
+			// pgsql_real_query without rebinding CurrentQuery. Move it out
+			// before the forced-WAIT cleanup below can free it, so
+			// finish_retry_packet(true) restores it onto the request stream
+			// and RequestEnd frees it only after LogQuery reads the text.
+			failure.retry_pkt = failed_query.release_packet();
 			if (failure.fallback_writer_hg < 0) {
 				failure.fallback_writer_hg =
 					polardb_txn_reader_failure.writer_hg >= 0 ?

@@ -303,6 +303,100 @@ PolarDB_SessionUnitAccess::finish_reusable_wait_error(
 		retry_counter_total() == retry_counters_before};
 }
 
+PolarDB_SessionUnitAccess::TxnWaitForcedForwardPacketResult
+PolarDB_SessionUnitAccess::exercise_txn_wait_forced_forward_packet_ownership(
+		PgSQL_Session* session) {
+	// The FORWARD path writes the reader error to the client, so the frontend
+	// protocol has to be initialized before the failure stage runs.
+	init_test_frontend_protocol(session);
+
+	// The transaction-wait read moved the client packet into the temporary
+	// reader stream without rebinding CurrentQuery, so the current query
+	// borrows the SQL text from that packet.
+	const char query_text[] = "SELECT id FROM t WHERE id = 1";
+	const size_t query_len = sizeof(query_text) - 1;
+	const unsigned int packet_size =
+		static_cast<unsigned int>(PGSQL_V3_MESSAGE_HEADER_SIZE + query_len);
+	unsigned char* packet =
+		static_cast<unsigned char*>(l_alloc(packet_size));
+	memset(packet, 0, packet_size);
+	memcpy(packet + PGSQL_V3_MESSAGE_HEADER_SIZE, query_text, query_len);
+
+	PgSQL_Data_Stream reader_myds;
+	reader_myds.init(MYDS_BACKEND, session, 0);
+	PtrSize_t packet_ref{packet_size, packet};
+	reader_myds.pgsql_real_query.take_packet(packet_ref);
+
+	// The current query aliases the SQL text inside the client packet.
+	unsigned char* const saved_query_pointer = session->CurrentQuery.QueryPointer;
+	const int saved_query_length = session->CurrentQuery.QueryLength;
+	session->CurrentQuery.QueryPointer =
+		static_cast<unsigned char*>(packet + PGSQL_V3_MESSAGE_HEADER_SIZE);
+	session->CurrentQuery.QueryLength = static_cast<int>(query_len);
+
+	// The failed transaction-wait reader is the backend that owns the packet.
+	PgSQL_Backend reader_backend;
+	reader_backend.hostgroup_id = 11;
+	reader_backend.server_myds = &reader_myds;
+	session->polardb_txn_reader.backend = &reader_backend;
+	session->polardb_txn_reader.wait_read_active = true;
+
+	// A simple query keeps the failure out of the extended-query path, and the
+	// LSN wait was already bypassed, so the failure stage does not classify
+	// this as a wait_read. That is the state that promotes the request to a
+	// WAIT request and forwards the reader error.
+	session->set_status(PROCESSING_QUERY);
+	session->polardb_query.reset_wait();
+	session->polardb_query.reader_wait_spec.reset();
+	// A replica-loss policy of error returns the reader error to the client
+	// instead of retrying it on the writer.
+	session->polardb_query.reader_plan.replica_loss_action =
+		static_cast<int>(PolarDB_ReplicaLossAction::ERROR);
+	session->polardb_query.reader_plan.fallback_writer_hg = 10;
+
+	PolarDB_RequestOutcome outcome;
+	outcome.connected = false;
+	outcome.reusable = false;
+	outcome.can_return_to_pool = false;
+	outcome.result_started = false;
+	outcome.backend_myds = &reader_myds;
+	outcome.backend = &reader_backend;
+	outcome.backend_hg = 11;
+	outcome.backend_address = "127.0.0.1";
+	outcome.backend_port = 5718;
+
+	const PolarDB_FailureAction action =
+		session->polardb_handle_reader_failure(outcome);
+
+	// The request stream is the failed reader stream: the failure stage hands
+	// the packet back to it so RequestEnd frees it only after it logged the
+	// SQL text.
+	const bool request_stream_owns_packet =
+		reader_myds.pgsql_real_query.pkt.ptr == packet;
+	const bool current_query_aliases_packet =
+		session->CurrentQuery.QueryPointer ==
+		static_cast<unsigned char*>(packet + PGSQL_V3_MESSAGE_HEADER_SIZE);
+	// Read the borrowed SQL text only while the packet is still owned. On the
+	// unfixed build the buffer was released, so this would be a
+	// use-after-free read inside the test itself.
+	bool current_query_text_intact = false;
+	if (request_stream_owns_packet && current_query_aliases_packet) {
+		current_query_text_intact =
+			memcmp(session->CurrentQuery.QueryPointer, query_text,
+				query_len) == 0;
+	}
+
+	session->CurrentQuery.QueryPointer = saved_query_pointer;
+	session->CurrentQuery.QueryLength = saved_query_length;
+	session->polardb_txn_reader.backend = nullptr;
+	session->polardb_txn_reader.wait_read_active = false;
+	reader_myds.free_pgsql_real_query();
+
+	return TxnWaitForcedForwardPacketResult{
+		action, request_stream_owns_packet,
+		current_query_aliases_packet, current_query_text_intact};
+}
+
 PolarDB_SessionUnitAccess::ReaderFailureEvidence
 PolarDB_SessionUnitAccess::preserve_captured_wait_failure_evidence(
 		PgSQL_Session* session) {

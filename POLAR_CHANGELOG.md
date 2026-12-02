@@ -85,6 +85,10 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ### Fixed
 
+- When a transaction-scoped read is routed to a PolarDB replica
+  and the replica connection is lost after the query has been sent,
+  the proxy frees the client packet that still contains the SQL text.
+  The subsequent forced-FORWARD error path may lead to crash (XCOM-260)
 - Queries on long-lived client sessions could fail with `Max connect timeout
   reached while reaching hostgroup ... after 0ms` once the session had been
   connected to the backend longer than `pgsql-connect_timeout_server_max`

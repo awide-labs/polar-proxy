@@ -111,6 +111,22 @@ struct PolarDB_SessionUnitAccess {
 		bool request_stream_owns_packet;
 		bool retry_counters_unchanged;
 	};
+	// Ownership of the client packet that still holds the SQL text when a
+	// transaction-wait reader fails and the failure stage forces the request
+	// to FORWARD. The current query borrows the SQL text from that packet, so
+	// the packet has to stay alive until RequestEnd logged the text.
+	struct TxnWaitForcedForwardPacketResult {
+		PolarDB_FailureAction action;
+		// The reader stream owns the client packet again after the forced
+		// FORWARD handed the packet back to the request stream, so the
+		// borrowed SQL text stays readable.
+		bool request_stream_owns_packet;
+		// The current query still points inside the client packet.
+		bool current_query_aliases_packet;
+		// The SQL text behind the current query is still readable. It is
+		// only read while the packet is owned.
+		bool current_query_text_intact;
+	};
 	struct ReaderFailureEvidence {
 		bool timeout;
 		bool reusable;
@@ -287,6 +303,11 @@ struct PolarDB_SessionUnitAccess {
 	static bool request_has_wait_timeout_evidence(bool structured_timeout);
 	static ReaderFailurePacketResult finish_reusable_wait_error(
 		PgSQL_Session* session, bool query_aliases_packet);
+	// Drive a transaction-wait reader failure that the failure stage forces to
+	// FORWARD and report who owns the client packet afterwards.
+	static TxnWaitForcedForwardPacketResult
+	exercise_txn_wait_forced_forward_packet_ownership(
+		PgSQL_Session* session);
 	static ReaderFailureEvidence preserve_captured_wait_failure_evidence(
 		PgSQL_Session* session);
 	static bool execute_qpo_error_is_terminal(PgSQL_Session* session);

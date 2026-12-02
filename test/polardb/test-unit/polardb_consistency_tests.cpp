@@ -703,6 +703,24 @@ static void test_query_cancellation_is_not_retried() {
 		"PolarDB reader failure: cancellation restores a borrowed packet without retry accounting");
 }
 
+static void test_txn_wait_forced_forward_keeps_client_packet_alive() {
+	std::unique_ptr<PgSQL_Thread> worker(new PgSQL_Thread());
+	PgSQL_Session sess;
+	attach_test_frontend(sess, worker.get());
+
+	const auto ownership =
+		PolarDB_SessionUnitAccess::exercise_txn_wait_forced_forward_packet_ownership(
+			&sess);
+	ok(ownership.action == PolarDB_FailureAction::FORWARD,
+		"PolarDB txn-wait reader failure: a forced FORWARD returns the reader error to the client");
+	ok(ownership.request_stream_owns_packet,
+		"PolarDB txn-wait reader failure: the client packet is handed back to the request stream");
+	ok(ownership.current_query_aliases_packet,
+		"PolarDB txn-wait reader failure: the current query still points inside the client packet");
+	ok(ownership.current_query_text_intact,
+		"PolarDB txn-wait reader failure: the borrowed SQL text is still readable after the forced FORWARD");
+}
+
 static void test_extended_frame_local_error_contract() {
 	std::unique_ptr<PgSQL_Thread> worker(new PgSQL_Thread());
 	ok(PolarDB_SessionUnitAccess::exercise_worker_polardb_publication(
@@ -2560,6 +2578,7 @@ void run_polardb_session_state_tests() {
 	test_extended_wait_notice_owner_contract();
 	test_extended_wait_cleanup_boundaries();
 	test_query_cancellation_is_not_retried();
+	test_txn_wait_forced_forward_keeps_client_packet_alive();
 	test_extended_frame_local_error_contract();
 	test_session_route_state_clear_tiers();
 	test_notice_queue_state_contract();
