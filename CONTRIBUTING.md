@@ -346,6 +346,33 @@ the commits of a branch (except merge commits). A commit that must keep
 trailing whitespace, such as a verbatim import of third-party code, can say so
 with the `Skip-trailing-whitespace: true` footer.
 
+## Automated Checks
+
+The rules above are enforced automatically on every pull request by the
+`precheck` workflow (`.github/workflows/precheck.yml`). It runs three
+checks, one per rule:
+
+- commit messages against the Conventional Commits format
+- added lines against the trailing whitespace rule
+- user-visible changes against the changelog requirement
+
+A failing check reports each offending commit with the reason, as a
+workflow annotation and a pull request comment. The same checks run
+locally, so they can be run before pushing:
+
+```bash
+.ci/check_commit_format.sh upstream/v3.0
+.ci/check_trailing_whitespace.sh upstream/v3.0
+.ci/check_changelog.sh upstream/v3.0
+```
+
+Commits imported from upstream ProxySQL are exempt, since they were not
+written here and do not follow this repository's rules. That is decided by
+the commit graph, not by the author: a commit that exists in the history of
+`sysown/proxysql`, or that arrived with a merge, is recognised as
+imported. Every commit written in this repository is checked, whoever
+wrote it. See [`.ci/README.md`](.ci/README.md) for details.
+
 ## Testing
 
 All pull requests go through automated testing. Run relevant tests locally

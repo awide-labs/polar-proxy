@@ -1,0 +1,65 @@
+# Exemption list for the Polar Proxy precheck suite.
+#
+# A commit listed here is exempt from the commit-format, trailing-whitespace
+# and changelog checks in .ci/.
+#
+# Entries are commit SHAs, one per line. An abbreviated SHA works as a
+# prefix.
+#
+# ---------------------------------------------------------------------------
+# Why this file is so short
+# ---------------------------------------------------------------------------
+#
+# The precheck suite exempts a commit when it did not originate in this
+# repository. That is decided by the commit graph, not by the author:
+#
+#   * a commit that exists in the history of sysown/proxysql was written
+#     there, so this repository does not own its message format. The
+#     upstream branch is fetched automatically, and this list is not
+#     involved.
+#
+#   * a commit that arrived with a merge was written on the other side of
+#     that merge. The precheck scripts detect this themselves.
+#
+# That covers the upstream code without naming a single contributor.
+#
+# Earlier revisions of this file exempted commits by author address. That
+# was dropped: the same person commits to both repositories, and upstream
+# contributions carry their original author identity, so an author rule
+# cannot tell imported code from local code. It also had to be edited on
+# every upstream sync, and a missed entry produced false failures.
+#
+# ---------------------------------------------------------------------------
+# What belongs here
+# ---------------------------------------------------------------------------
+#
+# Only commits that were written upstream but whose link to the upstream
+# history is broken, so that the automatic upstream check cannot see them.
+# This happens when an upstream commit is rebased or rewritten on the way
+# in, which drops the commit identity the upstream history is matched on.
+#
+# Commits that were written in this repository do not belong here, however
+# old they are. They are validated, and fixing them means fixing the
+# commit, not listing an exception.
+#
+# The current contents are empty: every imported commit is recognised
+# through the upstream history or through a merge.
+#
+# ---------------------------------------------------------------------------
+# Finding a commit that needs an entry
+# ---------------------------------------------------------------------------
+#
+# Run the precheck suite and look for a report about an upstream commit:
+#
+#   .ci/check_commit_format.sh upstream/v3.0
+#
+# If the commit is an upstream one, confirm it is missing from the upstream
+# history:
+#
+#   git merge-base --is-ancestor <sha> upstream/v3.0 && echo "in upstream"
+#
+# If that prints nothing, the commit was rewritten on the way in. Add its
+# SHA here, with a note saying which upstream commit it corresponds to.
+#
+# Keep the list as short as the situation allows. Every entry is a hole in
+# the rules, so an entry that is no longer needed should be removed.
