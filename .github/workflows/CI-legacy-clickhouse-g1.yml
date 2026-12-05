@@ -21,7 +21,7 @@ jobs:
     # in write-all) for the callee's declaration to take effect. The
     # callee at ci-<group>.yml@GH-Actions also declares write-all.
     permissions: write-all
-    uses: sysown/proxysql/.github/workflows/ci-legacy-clickhouse-g1.yml@GH-Actions
+    uses: ./.github/workflows/local-ci-legacy-clickhouse-g1.yml
     secrets: inherit
     with:
       trigger: ${{ toJson(github) }}

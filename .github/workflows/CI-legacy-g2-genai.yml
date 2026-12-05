@@ -24,7 +24,7 @@ jobs:
     # permissions intersect caller + callee, so this caller has to
     # declare write-all for the callee's write-all to propagate.
     permissions: write-all
-    uses: sysown/proxysql/.github/workflows/ci-legacy-g2-genai.yml@GH-Actions
+    uses: ./.github/workflows/local-ci-legacy-g2-genai.yml
     secrets: inherit
     with:
       trigger: ${{ toJson(github) }}

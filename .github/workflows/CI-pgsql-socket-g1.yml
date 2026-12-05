@@ -21,7 +21,7 @@ jobs:
     # in write-all) for the callee's declaration to take effect. The
     # callee at ci-pgsql-socket-g1.yml@GH-Actions also declares write-all.
     permissions: write-all
-    uses: sysown/proxysql/.github/workflows/ci-pgsql-socket-g1.yml@GH-Actions
+    uses: ./.github/workflows/local-ci-pgsql-socket-g1.yml
     secrets: inherit
     with:
       trigger: ${{ toJson(github) }}
