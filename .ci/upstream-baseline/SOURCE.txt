@@ -1,0 +1,60 @@
+# Upstream baseline snapshot for the vendored CI workflows.
+#
+# These files are byte-for-byte copies of the reusable workflows in
+# the upstream repository, taken at the commit below. They exist so
+# that .ci/verify-xcom263-ci.sh can prove, offline and repeatably, that
+# the vendored copies under .github/workflows/local-ci-*.yml differ
+# from upstream in the CI base-image step and in nothing else.
+#
+# They are verification input only: no CI workflow reads them.
+#
+repository: sysown/proxysql
+ref: GH-Actions
+commit: 2ca77d7c2bc00360dc821d91be07e6fe6844ff1d
+date: 2026-11-23T15:29:17Z
+files: 43
+#
+# sha256 of each snapshot file:
+97cc348a03ca411fe32c155da16cf4fcc30b97e590b59d5d4057c78dc0f59acc  ci-basictests.yml
+e5090c6639a75a3ecd60f381e83c489c4896db05253a6a2396bd15aa86d53fca  ci-legacy-clickhouse-g1.yml
+5674fb36ea0b4ad4f433e7629d3a5a00d3a2e392e85b2c01ffb75f9d1f8d6275  ci-legacy-g1.yml
+4dba37246c5aa6b4f71c523679082a7d7d8b0135dd3d135c4d5b704406bfa514  ci-legacy-g2-genai.yml
+c37e65df2c1e9570dd7e1fc0f4fdde666937ad278576be197b0698e7efbc694a  ci-legacy-g2.yml
+4b2c5f97c29e87f610043cb67e3be45f2a19bbbafc41e13d36086706ce7af408  ci-legacy-g4.yml
+c066c7093dcefcab9964ef7ebdd21df626576c09199018f811adac96a2c5d90e  ci-legacy-g5.yml
+d421179757f04a06eb5e37d9bb7c5dd57b3787fc41ec6e71f12bc0bd50564709  ci-legacy-g6.yml
+08d6e53809ef2c7b54085b162f3fa25ceb43eab00ec3716d22161cffcb9e651d  ci-legacy-g7.yml
+106fa33dff410aef9b05f689c8cab54970adc63971602a5cd71aa19662adcd4f  ci-legacy-g8.yml
+de9f2ab7e9dd4d5b5fa9b5c579738c7cbe231141905c9e4aab11b10f19e9f028  ci-legacy-g9.yml
+56649058b4a142515d62ecf6ad65974dd1eea4ce6493c62c7350cab368886860  ci-mariadb10-galera-g1.yml
+fe4148da20085fb8c29d27857eec62cf6a4ad881d71148a2b62b7d88a7f8a8f4  ci-mariadb10-galera-g2.yml
+c1d169006010413c2c38a8a6a34272ae0afa139977616b4c279587a534cb2429  ci-mariadb10-galera-g3.yml
+ed378251160c950be9d17308a3d90f983bf70c3065b4a3f0c4b720c04c7a4d88  ci-mariadb10-galera-g4.yml
+463f29c340737222fb15f1a10c06412858ee37c4c9aae74cbf04c375e3342c58  ci-mariadb10-galera-g5.yml
+d356eefa38a703b7056e89eb53df2bde18a842d87e2fb8d9f90571c9ad4ee380  ci-mariadb10-galera-g6.yml
+c0ea023d751201e4a42983f9f440abcd6a8cb7959d6bd7d8b1c19f355b610668  ci-mariadb10-galera-g7.yml
+5123cd0bc1bd44157f41c8b48a5ac1f2386f016add4ade6eb2994b18bd80f4fa  ci-mariadb10-galera-g8.yml
+97a4ee242043eca65f72cdd851d6ae281b78e3daaa0e5033a5b741a86242c53c  ci-mariadb10-galera-g9.yml
+c75ba00224f24536979ec019cecdb3b1accf433d1776c91ea177614df09ea69f  ci-mysql56-single-g1.yml
+f61664bfc069bdef5625e98c798b128db622d2bb1a35e896581066b91766b8cd  ci-mysql84-g1.yml
+a946b100bd2baafe127bc9ef6a85f47f2b7e27657d01d4c4b749c1597315c761  ci-mysql84-g2.yml
+eb5dad1a40a249c1a5f534a66326a24f819e85cb274089672d076afecaf67365  ci-mysql84-g3.yml
+d86762368ca411c7797759b087845aa47d9f364629a3d64643a2a3406b4bd04c  ci-mysql84-g4.yml
+777a2e7bb5de8645cb2bd55a42b17997f27e9933e2c5155801f1b95a317d52ae  ci-mysql84-g5.yml
+4911b579a4cc23980bc001fd85a46d7f784a3c4582e858e41f74d72223cada79  ci-mysql84-g6.yml
+6bcb3498a6a4180a868f648f28e975f248dca0c6eb8dcef4457e6071845fe507  ci-mysql84-g7.yml
+00d5bf44ca1f9f1d826dab8c471463dfdb0eef415f6f8997db501c48b32d0369  ci-mysql84-g8.yml
+1dd302ec137e6c794938696a3bbd6ec16354e4c1658b31f4388c2de440ef0d9d  ci-mysql84-g9.yml
+cb0d20ef4af7fe9810d975a6777e45f9985996590180ddfe61d4cae122354e37  ci-mysql84-gr-g1.yml
+86c32209e1b8321120403ead41ad5938fa7f6069660feac9b85aae984e506266  ci-mysql84-gr-g2.yml
+3b08227953bee4eff4902295a9f53e992b93356b197083611d0974a853103824  ci-mysql84-gr-g3.yml
+2a9a058462d8bb27e96ee95aaa9dee3e63c4076ee7da7a8f8afbe72869009b0a  ci-mysql84-gr-g4.yml
+393553c88ef18a5eeadb3b4eb6ed51836038a66de8c5d68960a84a01ec2e29d3  ci-mysql84-gr-g5.yml
+a735919654fbebb0dab1a7175c37ea00b4f8e27d18a64cb944dc866cdeea2c71  ci-mysql84-gr-g6.yml
+16d89ba37f7fa794cbb4cff7960623b6e22b6d01b57a0a3128d1cd8bc7164a5b  ci-mysql84-gr-g7.yml
+86217ff710a55c8bb860b1164cb881e1e295aed099b5780643e2a6de66db51f3  ci-mysql84-gr-g8.yml
+5fc41d37a976ae8a16eb3a344aacb832e4e9756e326d85b6bacc68396b3c599e  ci-mysql84-gr-g9.yml
+966184d9c6f37e65fb30f8eb46971fd4206bb84d1a8824720b5a4817d5af5bba  ci-pgsql-socket-g1.yml
+3889d7194a69ed298aa8a7daaf9482371735cb6a2fed1b8ba7185cca88403e62  ci-set_parser_algorithm_3-g1.yml
+06366bd322b15d0be2a16ae0db288564a11a8ebb4357d1d2b12bb15e1a422fb5  ci-tier-context.yml
+d97d12e82ec054301a569d969f71ef506099bb1744ebd489bad06e65e1146e41  ci-tier-summary.yml
