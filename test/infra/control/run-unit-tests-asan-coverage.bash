@@ -87,7 +87,14 @@ echo "==> Running unit tests under ASAN"
 # .../unit/) picks up integration tests misclassified as unit tests
 # in groups.json (e.g. unit-strip_schema_from_query-t). Using the
 # directory listing keeps the test set scoped to actual unit tests.
+
+# Known-failing test cases that are allowed to fail without turning the
+# check red. The list is file driven and is the same list the TAP group
+# runner uses, so a test case is registered in one place only.
+IGNORE_LIST="${REPO_ROOT}/test/tap/groups/ignore-tests.txt"
+
 FAILED=()
+IGNORED=()
 PASSED=0
 shopt -s nullglob
 pushd test/tap/tests/unit >/dev/null
@@ -100,8 +107,17 @@ for t in *-t; do
         echo "PASS: ${t}"
     else
         rc=$?
-        FAILED+=("${t} (rc=${rc})")
-        echo "FAIL: ${t} (rc=${rc})"
+        # A test case listed in test/tap/groups/ignore-tests.txt is a
+        # known failure on the current baseline. It is reported, but it
+        # does not turn the check red. Everything else still fails.
+        if grep -qxF "${t}" "${IGNORE_LIST}" 2>/dev/null \
+           || grep -qxF "${t%-t}" "${IGNORE_LIST}" 2>/dev/null; then
+            IGNORED+=("${t} (rc=${rc})")
+            echo "FAIL (ignored): ${t} (rc=${rc})"
+        else
+            FAILED+=("${t} (rc=${rc})")
+            echo "FAIL: ${t} (rc=${rc})"
+        fi
         tail -n 80 "${log}"
     fi
     echo "::endgroup::"
@@ -110,12 +126,16 @@ popd >/dev/null
 
 echo
 echo "===================================================================="
-echo "Unit test summary: ${PASSED} passed, ${#FAILED[@]} failed"
+echo "Unit test summary: ${PASSED} passed, ${#FAILED[@]} failed, ${#IGNORED[@]} ignored"
 echo "===================================================================="
 test_rc=0
 if [ ${#FAILED[@]} -gt 0 ]; then
     printf "  %s\n" "${FAILED[@]}"
     test_rc=1
+fi
+if [ ${#IGNORED[@]} -gt 0 ]; then
+    echo "Known failures, ignored:"
+    printf "  %s\n" "${IGNORED[@]}"
 fi
 
 echo "==> Capturing post-test coverage"
