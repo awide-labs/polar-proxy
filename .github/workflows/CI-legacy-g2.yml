@@ -19,7 +19,7 @@ jobs:
     # reusable workflow's permissions are the intersection of caller and
     # callee, so the caller has to grant `write-all` for the callee's
     # own `write-all` to take effect. Same fix as the TAP group callers.
-    uses: sysown/proxysql/.github/workflows/ci-legacy-g2.yml@GH-Actions
+    uses: ./.github/workflows/local-ci-legacy-g2.yml
     secrets: inherit
     with:
       trigger: ${{ toJson(github) }}
