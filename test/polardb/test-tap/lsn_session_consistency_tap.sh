@@ -2757,12 +2757,15 @@ SQL
 
     # psql's \! keeps the writing session open. After direct replay catchup,
     # one read through a throwaway proxy session refreshes its reader LSN cache.
-    export -f direct_sql proxy_sql _replica_replay_reaches_lsn wait_for_replica_replay_catchup wait_until
+    declare -f direct_sql proxy_sql _replica_replay_reaches_lsn \
+        wait_for_replica_replay_catchup wait_until \
+        > "$PROXYSQL_DATA_DIR/helpers.sh"
     bypass_before=$(counter PolarDB_Wait_Wrap_Bypassed)
     fallback_before=$(counter PolarDB_Consistency_Writer_Fallback)
     set_debug_reader_acquire_fault reset_timeout
     reset_marker="reset_timeout_bypass_$$"
     reset_out=$(
+        BASH_ENV="$PROXYSQL_DATA_DIR/helpers.sh" \
         DIRECT_PGSSLMODE="$DIRECT_PGSSLMODE" proxy_script 2>&1 <<SQL
 INSERT INTO $TEST_TABLE VALUES (9704, '$reset_marker') ON CONFLICT (id) DO UPDATE SET data='$reset_marker';
 \! bash -c 'wait_for_replica_replay_catchup 20 && echo REPLAY_CATCHUP_OK || echo REPLAY_CATCHUP_FAILED'
@@ -2770,7 +2773,6 @@ INSERT INTO $TEST_TABLE VALUES (9704, '$reset_marker') ON CONFLICT (id) DO UPDAT
 SELECT host(inet_server_addr()) || ':' || inet_server_port() || '|' || data FROM $TEST_TABLE WHERE id=9704;
 SQL
     )
-    export -nf direct_sql proxy_sql _replica_replay_reaches_lsn wait_for_replica_replay_catchup wait_until
     clear_debug_reader_acquire_fault
     bypass_after=$(counter PolarDB_Wait_Wrap_Bypassed)
     fallback_after=$(counter PolarDB_Consistency_Writer_Fallback)
