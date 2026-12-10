@@ -143,8 +143,9 @@ count.
 - **Commits brought by merges**: Commits that are brought in by merge commits
   are exempt, as we have no control over their commit message format. Merge
   commits themselves follow the same rules as any other commit. Upstream
-  ProxySQL releases are taken in by rebasing Polar Proxy, so upstream commits
-  keep their original messages.
+  ProxySQL releases are taken in by merging the release tag
+  (`feat: merge ProxySQL X.Y.Z`), so only the merge commit follows these
+  rules, not the upstream commits it brings in.
 
 ### Examples
 
@@ -297,8 +298,22 @@ holds the version of the next release.
 A release is a `chore(release): stamp <VERSION>` commit that turns
 `## [Unreleased]` into `## [<VERSION>] - <YYYY-MM-DD>` and updates the URL
 definitions at the end of `POLAR_CHANGELOG.md`, followed by a
-`chore: bump version to <NEXT_VERSION>` commit. A rebase on a newer upstream
-ProxySQL release sets `POLAR_VERSION` to the new `X.Y.Z.0`.
+`chore: bump version to <NEXT_VERSION>` commit.
+
+### Merging Upstream ProxySQL Releases
+
+A newer upstream ProxySQL release is taken in by merging its tag into the
+release branch, never by rebasing Polar Proxy, in a merge commit titled
+`feat: merge ProxySQL X.Y.Z`. The merge commit also:
+
+- sets `POLAR_VERSION` to the new `X.Y.Z.0`;
+- adds a `Changed` entry to `POLAR_CHANGELOG.md` saying that Polar Proxy is
+  now based on ProxySQL X.Y.Z and includes all its features and fixes, with
+  a link to the
+  [ProxySQL release notes](https://github.com/sysown/proxysql/releases);
+- moves the start of the `[unreleased]:` compare link to the merged tag's
+  commit (the upstream tags are not in this repository), so that the next
+  release compares only Polar Proxy changes.
 
 ## Coding Style
 
@@ -328,7 +343,7 @@ default). Keep PolarDB-specific code under `#if POLARDB_PROXY`, so that
 `make core` still builds a plain ProxySQL that behaves like upstream. Prefer
 keeping Polar Proxy's code in the `PgSQL_PolarDB*` files over spreading it
 through upstream files: every change to an upstream file is a potential
-conflict on the next rebase.
+conflict on the next upstream merge.
 
 Code, comments and tests must not reference issues (`GH-NNNN`); issue
 references belong in the `Refs:` footer of the commit message and in
