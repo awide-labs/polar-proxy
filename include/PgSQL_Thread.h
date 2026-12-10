@@ -204,7 +204,7 @@ enum PgSQL_Thread_status_variable {
 	// Keep this sized to MY_st_var_END; PgSQL_Thread.cpp has a static_assert
 	// to catch drift without introducing a PgSQL_Thread.h <-> MySQL_Thread.h
 	// include cycle.
-	PG_st_var_END = 45
+	PG_st_var_END = 46
 };
 
 

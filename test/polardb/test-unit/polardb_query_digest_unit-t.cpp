@@ -50,7 +50,7 @@ static void test_digest_merge() {
 	total.add_time(10, 300, 4, 5);
 	batch.add_time(20, 100, 6, 7);
 	batch.add_time(50, 400, 8, 9);
-	total.merge(batch);
+	total.merge(&batch);
 
 	ok(total.count_star == 4, "digest merge preserves count");
 	ok(total.sum_time == 110, "digest merge preserves total time");
@@ -65,7 +65,7 @@ static void test_digest_merge() {
 static void test_thread_digests() {
 	pgsql_thread___query_digests_normalize_digest_text = false;
 	pgsql_thread___query_digests_max_digest_length = 2048;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 	GloPgQPro->init_thread();
 
 	PgSQL_Connection_userinfo ui;
@@ -106,7 +106,7 @@ static void test_thread_digests() {
 		"admin snapshot preserves sent rows");
 	delete result;
 
-	ok(GloPgQPro->purge_query_digests(false, false, nullptr) == 1,
+	ok(GloPgQPro->purge_query_digests(false, false) == 1,
 		"digest reset removes the stored digest");
 
 	pgsql_thread___query_digests_normalize_digest_text = true;
@@ -122,7 +122,7 @@ static void test_thread_digests() {
 			strcmp(single_digest_field(result, 4), normalized_text) == 0,
 		"unlocked admin snapshot preserves normalized digest text");
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 
 	char topk_text[] = "SELECT topk";
 	GloPgQPro->update_query_digest(
@@ -134,7 +134,7 @@ static void test_thread_digests() {
 	ok(topk.matched_count == 1 && topk.rows.size() == 1 &&
 			topk.rows[0].digest_text == topk_text,
 		"top-k snapshot merges pending worker digests");
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 
 	char stale_text[] = "SELECT stale";
 	char current_text[] = "SELECT current";
@@ -162,7 +162,7 @@ static void test_thread_digests() {
 			strcmp(single_digest_field(result, 5), "1") == 0,
 		"digest reset keeps the post-reset count exact");
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 
 	pgsql_thread___query_digests_normalize_digest_text = false;
 	char bounded_text[] = "SELECT bounded";
@@ -182,7 +182,7 @@ static void test_thread_digests() {
 	ok(result && result->rows_count == 256,
 		"later snapshots merge new worker digests with stored digests");
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 
 	char shutdown_text[] = "SELECT shutdown";
 	GloPgQPro->update_query_digest(
@@ -196,7 +196,7 @@ static void test_thread_digests() {
 			strcmp(single_digest_field(result, 4), shutdown_text) == 0,
 		"worker shutdown preserves the pending digest");
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 }
 
 static void test_concurrent_thread_merge() {
@@ -238,7 +238,7 @@ static void test_concurrent_thread_merge() {
 			strcmp(single_digest_field(result, 8), "8000") == 0,
 		"concurrent worker merges preserve total time");
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 }
 
 static void test_concurrent_snapshot() {
@@ -304,7 +304,7 @@ static void test_concurrent_snapshot() {
 			static_cast<uint64_t>(worker_count * updates_per_worker),
 		"concurrent snapshots preserve the final digest count");
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 }
 
 static void test_concurrent_reset() {
@@ -368,7 +368,7 @@ static void test_concurrent_reset() {
 		"concurrent reset keeps one digest on each side of the boundary");
 	delete reset.first;
 	delete result;
-	GloPgQPro->purge_query_digests(false, false, nullptr);
+	GloPgQPro->purge_query_digests(false, false);
 }
 
 int main() {

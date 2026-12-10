@@ -80,6 +80,10 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ### Changed
 
+- Polar Proxy is now based on ProxySQL 3.0.10 and includes all features and
+  fixes of that release. See the
+  [ProxySQL 3.0.10 release notes](https://github.com/sysown/proxysql/releases/tag/v3.0.10)
+  for the list (XCOM-270)
 - Polar Proxy reports its own version in the `X.Y.Z.N` form, for example
   `3.0.10.0`, where `X.Y.Z` is the ProxySQL release it is based on (XCOM-247)
 
@@ -111,4 +115,4 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
   an intermediate buffer first; `pgsql-polardb_writev_direct = false`
   restores the old behavior (XCOM-247)
 
-[unreleased]: https://github.com/awide-labs/polar-proxy/compare/2deb0acc3e77...v3.0
+[unreleased]: https://github.com/awide-labs/polar-proxy/compare/f5f1e148eab2...v3.0
