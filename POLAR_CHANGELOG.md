@@ -11,6 +11,8 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ## [Unreleased]
 
+## [3.0.10.0] - 2026-12-10
+
 ### Added
 
 - Support for PolarDB clusters. Set `check_type` to `'polardb'` for a
@@ -109,4 +111,5 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 - Less CPU usage when sending query results to PostgreSQL clients connected
   without TLS. `pgsql-polardb_writev_direct = false` turns this off (XCOM-247)
 
-[unreleased]: https://github.com/awide-labs/polar-proxy/compare/f5f1e148eab2...v3.0
+[unreleased]: https://github.com/awide-labs/polar-proxy/compare/v3.0.10.0...v3.0
+[3.0.10.0]: https://github.com/awide-labs/polar-proxy/compare/f5f1e148eab2...v3.0.10.0
