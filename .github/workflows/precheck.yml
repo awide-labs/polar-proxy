@@ -1,0 +1,85 @@
+name: precheck
+
+# Pull requests run the precheck suite: the contribution rules documented in
+# CONTRIBUTING.md are enforced on every pull request, and the findings are
+# reported as annotations and PR comments.
+#
+# The checks are deliberately narrow. They police the shape of a change
+# (commit messages, whitespace, changelog) rather than the correctness of
+# the code, which the CI-* workflows cover.
+#
+# Commits imported from upstream ProxySQL are exempt. That is decided by the
+# commit graph, not by the author: the upstream branch is fetched and the
+# commits that exist in its history are recognised as imported. See
+# .ci/ignore-upstream.txt.
+
+on:
+  pull_request:
+    branches: [ v3.0 ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  # No paths filter on pull requests: the required checks must report on
+  # every pull request, even one that only touches documentation.
+  push:
+    branches: [ v3.0 ]
+    paths:
+      - '.github/workflows/precheck.yml'
+      - '.github/pr-comments.sh'
+      - '.ci/**'
+      - 'CONTRIBUTING.md'
+  workflow_dispatch:
+
+concurrency:
+  group: precheck-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  # One job runs all three checks, so the ruleset needs a single required
+  # check instead of one per rule.
+  precheck:
+    name: Precheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      # The upstream history is needed to tell imported commits from local
+      # ones. Only the commit graph is fetched, not the file contents.
+      - name: Fetch upstream history
+        run: |
+          git remote add upstream https://github.com/sysown/proxysql.git
+          git fetch --quiet --filter=blob:none --no-tags \
+            upstream v3.0:refs/remotes/upstream/v3.0
+
+      - name: Check commit format
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check_commit_format.sh \
+            "origin/${{ github.base_ref || 'v3.0' }}" \
+            "${{ github.event.pull_request.head.sha || github.sha }}"
+
+      - name: Check trailing whitespace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check_trailing_whitespace.sh \
+            "origin/${{ github.base_ref || 'v3.0' }}" \
+            "${{ github.event.pull_request.head.sha || github.sha }}"
+
+      - name: Check changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check_changelog.sh \
+            "origin/${{ github.base_ref || 'v3.0' }}" \
+            "${{ github.event.pull_request.head.sha || github.sha }}"
