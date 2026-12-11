@@ -1447,10 +1447,12 @@ SPLIT_FOR_UPDATE_STATS=(
 	"PolarDB_Txn_Committed_No_Split|?|?|Commit classification depends on splittable timing"
 )
 
-# Read-only transaction stats (SPLIT_VARIANT=readonly)
-# Autocommit INSERT sets session_write_lsn, then BEGIN..SELECT..SELECT..COMMIT.
+# Read-only transaction stats (SPLIT_VARIANT=readonly, readonly_set_isolation)
+# Autocommit INSERT sets session_write_lsn, then a read-only transaction runs.
 # No writes in txn → FSM stays TXN_ON_PRIMARY → no XIDs → no split.
 # Safe in-transaction reads without split evidence use reader wait protection.
+# readonly_set_isolation explicitly selects READ COMMITTED without changing
+# backend-local state that must be replayed to the reader.
 READONLY_TXN_STATS=(
 	"PolarDB_Session_LSN_Routing|+|?|Read-only transaction reads used reader consistency routing"
 	"PolarDB_Wait_Wrap_Prepared|?|?|A behind transaction reader may activate a wait"
@@ -2288,6 +2290,24 @@ SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $test_id;
 COMMIT;
 EOSQL
 				;;
+			readonly_set_isolation)
+				# READ COMMITTED does not change backend-local state that needs
+				# replay on a temporary reader. Unlike SET LOCAL, it must not veto
+				# pre-write reader waits. With no in-transaction write or XIDs,
+				# this read-only transaction does not use the split path.
+				cat >"$split_sql" <<EOSQL
+$split_session_preamble
+INSERT INTO $TEST_TABLE VALUES ($test_id, 'readonly_isolation_setup$CASE_NUM') ON CONFLICT (id) DO UPDATE SET data = 'readonly_isolation_setup$CASE_NUM';
+\sleep ${sleep_ms}ms
+SELECT 1;
+BEGIN;
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $test_id;
+\sleep ${sleep_ms}ms
+SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $test_id;
+COMMIT;
+EOSQL
+				;;
 			extended)
 				# Extended protocol veto: same script as basic, but run with -M extended.
 				# Extended protocol forces primary (RC4 veto) for wrapped queries.
@@ -2589,7 +2609,7 @@ EOSQL
 				;;
 			timeout) verify_preset "$outcome" "${SPLIT_TIMEOUT_STATS[@]}" ;;
 			for_update) verify_preset "$outcome" "${SPLIT_FOR_UPDATE_STATS[@]}" ;;
-			readonly) verify_preset "$outcome" "${READONLY_TXN_STATS[@]}" ;;
+			readonly | readonly_set_isolation) verify_preset "$outcome" "${READONLY_TXN_STATS[@]}" ;;
 			readonly_repeatable | readonly_set_local) verify_preset "$outcome" "${READONLY_TXN_PRIMARY_STATS[@]}" ;;
 			extended) verify_preset "$outcome" "${EXTENDED_VETO_STATS[@]}" ;;
 			combined) verify_preset "$outcome" "${COMBINED_WORKLOAD_STATS[@]}" ;;

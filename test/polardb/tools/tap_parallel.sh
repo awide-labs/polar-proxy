@@ -186,7 +186,7 @@ lsn-session | lsn-session | parallel | 75 | lsn_session_consistency_tap.sh
 global:1-5 | global-core | parallel | 11 total | GLOBAL_LSN selected cases
 global:7-9 | global-split | parallel | 10 total | GLOBAL_LSN selected cases
 global:6 | global-timeout | backend_exclusive | 7 total | GLOBAL_LSN timeout case
-split:6,7,8,10,12,13,14,21,22,26 | split-core | parallel | 13 total | txn_split core selected cases
+split:6,7,8,10,12,13,14,21,22,26,27 | split-core | parallel | 14 total | txn_split core selected cases
 split:9,11,17,18,19,20,23,24,25 | split-warmup | parallel | 10 total | txn_split warmup selected cases
 split:15,16 | split-timeout | backend_exclusive | 3 total | txn_split timeout selected cases
 split-failure-policy | split-failure-policy | backend_exclusive | 19 | txn_split_failure_policy_tap.sh

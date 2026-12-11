@@ -219,13 +219,11 @@ static inline bool polardb_zero_lsn_payload_can_skip_wait_target(
     return false;
 }
 
-// Expected DETAIL and source-function values for an LSN wait timeout.
+// Expected DETAIL value for an LSN wait timeout.
 static constexpr const char* POLARDB_LSN_WAIT_TIMEOUT_DETAIL =
     "polar_proxy_lsn_wait_timeout";
-static constexpr const char* POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION =
-    "polar_proxy_wait_for_lsn";
 
-// Return true when the result contains both expected values.
+// Return true when the result contains expected pattern.
 bool polardb_is_lsn_wait_timeout_result(const pg_result* result);
 static constexpr unsigned int POLARDB_REPLICA_FAILURE_ERROR_CODE = 9999;
 

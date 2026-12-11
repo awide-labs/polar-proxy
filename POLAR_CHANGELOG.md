@@ -2,7 +2,8 @@
 
 All notable changes Polar Proxy makes on top of
 [ProxySQL](https://github.com/sysown/proxysql) will be documented in this
-file. Changes in ProxySQL itself are listed in `CHANGELOG.md`.
+file. Changes in ProxySQL itself are listed in the
+[ProxySQL release notes](https://github.com/sysown/proxysql/releases).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions are `X.Y.Z.N`: `X.Y.Z` is the ProxySQL release Polar Proxy is based
@@ -10,12 +11,10 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ## [Unreleased]
 
+## [3.0.10.0] - 2026-12-10
+
 ### Added
 
-- When `pgsql-polardb_proxy_identity_mode` is set to `client`, the proxy
-  forwards the client’s SSL status to the PolarDB server, allowing it
-  to apply the pg_hba.conf rules using the client’s original SSL status.
-  (XCOM-254)
 - Support for PolarDB clusters. Set `check_type` to `'polardb'` for a
   writer/reader pair in `pgsql_replication_hostgroups` to enable it. The
   monitor then takes each node's role and replay position from PolarDB
@@ -68,8 +67,10 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
   can run on a reader while the transaction itself stays on the writer.
   This works only for queries sent with the simple query protocol (XCOM-247)
 - With `pgsql-polardb_proxy_identity_mode` set to `'client'`, PolarDB sees
-  the address of the application client instead of the address of the
-  proxy (XCOM-247)
+  the address of the application client and whether it connected with SSL,
+  instead of those of the proxy. `pg_hba.conf` rules, including `hostssl`
+  and `hostnossl`, then apply to the client's own connection, and
+  `pg_stat_activity` shows the client's address (XCOM-247, XCOM-254)
 - PolarDB routing statistics in `stats_pgsql_global` (`PolarDB_*`
   variables), also exported to Prometheus as `proxysql_polardb_*_total`:
   how many reads went to readers or fell back to the writer, how long reads
@@ -80,6 +81,10 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ### Changed
 
+- Polar Proxy is now based on ProxySQL 3.0.10 and includes all features and
+  fixes of that release. See the
+  [ProxySQL 3.0.10 release notes](https://github.com/sysown/proxysql/releases/tag/v3.0.10)
+  for the list (XCOM-270)
 - Polar Proxy reports its own version in the `X.Y.Z.N` form, for example
   `3.0.10.0`, where `X.Y.Z` is the ProxySQL release it is based on (XCOM-247)
 
@@ -95,17 +100,16 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ### Performance
 
-- Under heavy load, requests to a writer or reader that has reached its
-  connection limit now wait for a connection to become free instead of
-  repeatedly retrying, which reduces CPU usage and lock contention
+- When a PolarDB writer or reader has reached its connection limit, queries
+  now wait for one of its connections to become free instead of retrying
+  in a loop, so the proxy uses less CPU under heavy load (XCOM-247)
+- Higher throughput with many concurrent PostgreSQL clients while query
+  digest statistics are collected (`pgsql-query_digests`, on by default)
   (XCOM-247)
-- Collecting query digest statistics no longer makes all PostgreSQL worker
-  threads contend for one lock on every query, which improves throughput
-  with many clients (XCOM-247)
-- PostgreSQL worker threads no longer take logger locks when the event and
-  audit logs are disabled (XCOM-247)
-- Query results are sent to clients without TLS without copying them into
-  an intermediate buffer first; `pgsql-polardb_writev_direct = false`
-  restores the old behavior (XCOM-247)
+- Less CPU overhead for PostgreSQL traffic when the event and audit logs
+  are disabled, which is the default (XCOM-247)
+- Less CPU usage when sending query results to PostgreSQL clients connected
+  without TLS. `pgsql-polardb_writev_direct = false` turns this off (XCOM-247)
 
-[unreleased]: https://github.com/awide-labs/polar-proxy/compare/2deb0acc3e77...v3.0
+[unreleased]: https://github.com/awide-labs/polar-proxy/compare/v3.0.10.0...v3.0
+[3.0.10.0]: https://github.com/awide-labs/polar-proxy/compare/f5f1e148eab2...v3.0.10.0

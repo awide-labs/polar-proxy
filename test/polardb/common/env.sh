@@ -344,6 +344,8 @@ export POLARDB_DOCKER_SUDO="${POLARDB_DOCKER_SUDO:-0}"
 export POLARDB_BUNDLED_PGBENCH="${POLARDB_BUNDLED_PGBENCH:-$PROXYSQL_ROOT/deps/postgresql/postgresql/src/bin/pgbench/pgbench}"
 export PGBENCH_BIN="${PGBENCH_BIN:-$POLARDB_BUNDLED_PGBENCH}"
 
+export POLARDB_MAJOR_VERSION="${POLARDB_MAJOR_VERSION:-17}"
+
 polardb_require_pgbench() {
     if [ ! -x "$PGBENCH_BIN" ]; then
         echo "PGBENCH_BIN is not executable: $PGBENCH_BIN" >&2

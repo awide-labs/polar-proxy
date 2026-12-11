@@ -909,6 +909,7 @@ void PgSQL_Session::generate_proxysql_internal_session_json(json& j) {
 	char buff[32];
 	sprintf(buff, "%p", this);
 	j["address"] = buff;
+	j["version"] = PROXYSQL_VERSION;
 	if (thread) {
 		sprintf(buff, "%p", thread);
 		j["thread"] = buff;
@@ -3283,6 +3284,19 @@ void PgSQL_Session::SetQueryTimeout() {
 			mybe->server_myds->wait_until += qr_timeout * 1000;
 		}
 	}
+	// Per-hostgroup override from pgsql_hostgroup_attributes.hostgroup_settings.default_query_timeout.
+	// Beats pgsql-default_query_timeout but loses to a query rule timeout set above. Single load
+	// so the value tested is the value applied; admin reload may write the field concurrently.
+	// The chain is guarded defensively even though SetQueryTimeout's call site keeps it populated.
+	PgSQL_Connection* const myconn = mybe->server_myds->myconn;
+	const int32_t hg_default_query_timeout_ms =
+		(myconn && myconn->parent && myconn->parent->myhgc)
+			? myconn->parent->myhgc->attributes.default_query_timeout
+			: -1;
+	if (mybe->server_myds->wait_until == 0 && hg_default_query_timeout_ms > 0) {
+		mybe->server_myds->wait_until =
+			thread->curtime + static_cast<unsigned long long>(hg_default_query_timeout_ms) * 1000;
+	}
 	if (pgsql_thread___default_query_timeout) {
 		if (mybe->server_myds->wait_until == 0) {
 			mybe->server_myds->wait_until = thread->curtime;
@@ -5523,13 +5537,6 @@ bool PgSQL_Session::handler___status_WAITING_CLIENT_DATA___STATE_SLEEP___handle_
 		&polar_pvar, &polar_value)) {
 		return handle_polardb_internal_set(polar_pvar, polar_value);
 	}
-	if (is_in_transaction()) {
-		// SET inside an explicit transaction is backend-local state unless it
-		// was consumed by the ProxySQL-owned branch above.
-		polardb_note_txn_local_state_change("in_transaction_set");
-	}
-#endif // POLARDB_PROXY
-#if POLARDB_PROXY
 	std::string session_default_isolation;
 	bool session_default_update = false;
 	if (RE2::FullMatch(nq,
@@ -5560,6 +5567,11 @@ bool PgSQL_Session::handler___status_WAITING_CLIENT_DATA___STATE_SLEEP___handle_
 			polardb_config.txn_reader_wait_backend_default_seen = false;
 		}
 		return false;
+	}
+	if (is_in_transaction()) {
+		// SET inside an explicit transaction is backend-local state unless it
+		// was consumed by the ProxySQL-owned branch above.
+		polardb_note_txn_local_state_change("in_transaction_set");
 	}
 #endif // POLARDB_PROXY
 
@@ -8880,6 +8892,42 @@ int PgSQL_Session::handle_post_sync_bind_message(PgSQL_Bind_Message* bind_msg) {
 		// Named portals are unsupported; the unnamed portal is handled below.
 		handle_post_sync_error(PGSQL_ERROR_CODES::ERRCODE_FEATURE_NOT_SUPPORTED, "only unnamed portals are supported", false);
 		return 2;
+	}
+
+	// Issue #5866: prepared statements are executed on the backend through libpq's
+	// PQsendQueryPrepared(), whose API accepts only a single result-column format
+	// code that applies to every column. A Bind that requests HETEROGENEOUS
+	// per-column result formats (e.g. text for one column and binary for another,
+	// as PostgreSQL drivers such as Go's pgx do for a bytea column) cannot be
+	// honored: the array would be collapsed to its first element and the remaining
+	// columns returned in the wrong format, silently corrupting data. Until the
+	// backend path no longer depends on libpq, reject such a Bind with a clean
+	// error instead of returning corrupted results. Uniform arrays are honored as
+	// before: 0 codes means "all text", 1 code means "applies to all columns", and
+	// an N-code array whose values are all identical is equivalent to a single
+	// code (which libpq can represent).
+	if (bind_data.num_result_formats > 1) {
+		auto result_fmt_reader = bind_msg->get_result_format_reader();
+		uint16_t first_format = 0;
+		bool heterogeneous = false;
+		for (uint16_t i = 0; i < bind_data.num_result_formats; ++i) {
+			uint16_t format = 0;
+			if (!result_fmt_reader.next(&format)) {
+				break; // malformed array; let the normal path surface the protocol error
+			}
+			if (i == 0) {
+				first_format = format;
+			} else if (format != first_format) {
+				heterogeneous = true;
+				break;
+			}
+		}
+		if (heterogeneous) {
+			handle_post_sync_error(PGSQL_ERROR_CODES::ERRCODE_FEATURE_NOT_SUPPORTED,
+				"per-column result formats are not supported: all result columns must request the same format code",
+				false);
+			return 2;
+		}
 	}
 	
 	// Bind records statement identity without touching shared ownership. If a

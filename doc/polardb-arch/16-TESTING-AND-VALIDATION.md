@@ -140,7 +140,8 @@ verifies:
 5. A replica accepts `SET polar_xact_split_wait_lsn = '<lsn>'` when reachable.
 6. A strict wait timeout exposes
    `PG_DIAG_MESSAGE_DETAIL = polar_proxy_lsn_wait_timeout`; ProxySQL unit
-   coverage additionally requires source function `polar_proxy_wait_for_lsn`.
+   coverage confirms that this DETAIL field alone is accepted, without a
+   source-function field.
 
 Missing backend/replica cases are skipped rather than hard-failed.
 

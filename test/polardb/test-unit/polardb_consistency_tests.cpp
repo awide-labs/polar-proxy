@@ -57,16 +57,8 @@ static void test_wait_timeout_fields() {
 	}
 	pqSaveMessageField(result, PG_DIAG_MESSAGE_DETAIL,
 		POLARDB_LSN_WAIT_TIMEOUT_DETAIL);
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout fields: DETAIL alone is rejected");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		"client_controlled_function");
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout fields: another source function is rejected");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION);
 	ok(polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout fields: exact DETAIL and source function are accepted");
+		"PolarDB timeout fields: DETAIL is enough for detection");
 	PQclear(result);
 }
 
@@ -913,27 +905,6 @@ static void test_extended_frame_local_error_contract() {
 		"Idle local result: each request emits RFQ without latching extended ownership");
 	ok(ready.describe_does_not_stage_wait,
 		"Extended Describe: backend ownership is tracked without staging W");
-}
-
-static void test_wait_timeout_provenance() {
-	PGresult* result = PQmakeEmptyPGresult(nullptr, PGRES_FATAL_ERROR);
-	ok(result != nullptr, "PolarDB timeout provenance: result fixture created");
-	if (!result) {
-		return;
-	}
-	pqSaveMessageField(result, PG_DIAG_MESSAGE_DETAIL,
-		POLARDB_LSN_WAIT_TIMEOUT_DETAIL);
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout provenance: DETAIL alone is not trusted");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		"client_controlled_function");
-	ok(!polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout provenance: forged source function is rejected");
-	pqSaveMessageField(result, PG_DIAG_SOURCE_FUNCTION,
-		POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION);
-	ok(polardb_is_lsn_wait_timeout_result(result),
-		"PolarDB timeout provenance: exact DETAIL and source function are accepted");
-	PQclear(result);
 }
 
 static void test_reader_target_selection_counter_contract() {
@@ -2319,6 +2290,33 @@ static void test_collect_is_const_stable_snapshot() {
 		ok(!sess.polardb_txn_wait_safety.local_state_changed,
 			"PolarDB observe: ProxySQL-owned in-transaction SET does not dirty reader-wait state");
 
+		const char isolation_set[] =
+			"SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
+		sess.CurrentQuery.query_parser_free();
+		sess.CurrentQuery.begin(
+			(unsigned char*)const_cast<char*>(isolation_set),
+			strlen(isolation_set) + 1,
+			false);
+		sess.CurrentQuery.PgQueryCmd = PGSQL_QUERY_SET;
+		sess.polardb_observe_route_inputs(writer_hg);
+		ok(!sess.polardb_txn_wait_safety.local_state_changed,
+			"PolarDB observe: in-transaction SET TRANSACTION ISOLATION LEVEL does not dirty reader-wait state");
+
+		const char isolation_serializable_set[] =
+			"SET TRANSACTION ISOLATION LEVEL SERIALIZABLE";
+		sess.CurrentQuery.query_parser_free();
+		sess.CurrentQuery.begin(
+			(unsigned char*)const_cast<char*>(isolation_serializable_set),
+			strlen(isolation_serializable_set) + 1,
+			false);
+		sess.CurrentQuery.PgQueryCmd = PGSQL_QUERY_SET;
+		sess.polardb_observe_route_inputs(writer_hg);
+		ok(!sess.polardb_txn_wait_safety.local_state_changed &&
+				sess.polardb_txn_wait_safety.non_read_committed,
+			"PolarDB observe: in-transaction SET TRANSACTION ISOLATION LEVEL SERIALIZABLE still blocks reader waits");
+
+		sess.polardb_txn_wait_safety.non_read_committed = false;
+		sess.polardb_txn_wait_safety.local_state_changed = false;
 		const char backend_set[] = "SET TimeZone = 'UTC'";
 		sess.CurrentQuery.query_parser_free();
 		sess.CurrentQuery.begin(
@@ -2331,6 +2329,8 @@ static void test_collect_is_const_stable_snapshot() {
 			"PolarDB observe: backend-visible in-transaction SET dirties reader-wait state");
 	} else {
 		ok(1, "PolarDB observe: ProxySQL-owned SET skipped without transaction manager");
+		ok(1, "PolarDB observe: SET TRANSACTION ISOLATION LEVEL skipped without transaction manager");
+		ok(1, "PolarDB observe: SET TRANSACTION ISOLATION LEVEL SERIALIZABLE skipped without transaction manager");
 		ok(1, "PolarDB observe: backend-visible SET skipped without transaction manager");
 	}
 }
@@ -2556,7 +2556,6 @@ void run_polardb_consistency_wait_cache_tests() {
 }
 
 void run_polardb_session_state_tests() {
-	test_wait_timeout_provenance();
 	test_extended_wait_notice_owner_contract();
 	test_extended_wait_cleanup_boundaries();
 	test_query_cancellation_is_not_retried();

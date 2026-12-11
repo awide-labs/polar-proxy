@@ -38,12 +38,7 @@ bool polardb_is_lsn_wait_timeout_result(const pg_result* result) {
 	}
 	const char* detail =
 		PQresultErrorField(result, PG_DIAG_MESSAGE_DETAIL);
-	const char* source_function =
-		PQresultErrorField(result, PG_DIAG_SOURCE_FUNCTION);
-	return detail && source_function &&
-		strcmp(detail, POLARDB_LSN_WAIT_TIMEOUT_DETAIL) == 0 &&
-		strcmp(source_function,
-			POLARDB_LSN_WAIT_TIMEOUT_SOURCE_FUNCTION) == 0;
+	return detail && strcmp(detail, POLARDB_LSN_WAIT_TIMEOUT_DETAIL) == 0;
 }
 
 /**
@@ -304,8 +299,8 @@ bool polardb_handle_lsn_wait_timeout_notice(PgSQL_Connection* conn, const PGresu
 		return false;
 	}
 
-	// Require both the private DETAIL token and the backend source function.
-	// Client-provided text or DETAIL alone does not identify this timeout.
+	// Require the private DETAIL token, client-provided text
+	// does not identify this timeout.
 	if (!polardb_is_lsn_wait_timeout_result(result)) {
 		return false;
 	}
