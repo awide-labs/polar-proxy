@@ -26,7 +26,9 @@ compatible with ProxySQL unless documented otherwise.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md).
+- [POLAR_CHANGELOG.md](POLAR_CHANGELOG.md): changes Polar Proxy makes on top
+  of ProxySQL.
+- [CHANGELOG.md](CHANGELOG.md): upstream ProxySQL changes.
 
 ## Quick Start
 
