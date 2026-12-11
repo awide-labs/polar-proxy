@@ -2,20 +2,21 @@ name: Claude Code Review
 
 on:
   # The Claude Code GitHub App is not installed for this repository and
-  # CLAUDE_CODE_OAUTH_TOKEN is not set, so this workflow could only ever
-  # fail. It is kept for manual use: run it from the Actions tab, or with
-  # `gh workflow run claude-code-review.yml`.
+  # CLAUDE_CODE_OAUTH_TOKEN is not set, so a pull_request run could only
+  # ever fail. The workflow stays available on demand: run it from the
+  # Actions tab, or with
+  # `gh workflow run claude-code-review.yml --ref v3.0`.
   workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number to review
+        type: string
+        required: true
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
-
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       contents: read
       pull-requests: read
@@ -24,18 +25,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
 
       - name: Run Claude Code Review
         id: claude-review
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@6b082c41935b4c8a3b8b0ef85ba4ba4d9eeb8975 # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ inputs.pull_request }}'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
-
