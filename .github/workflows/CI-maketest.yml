@@ -26,4 +26,3 @@ jobs:
     secrets: inherit
     with:
       trigger: ${{ toJson(github) }}
-      target: ${{ vars.MATRIX_MAKETEST_target }}

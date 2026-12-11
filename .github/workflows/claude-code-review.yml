@@ -1,14 +1,11 @@
 name: Claude Code Review
 
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
+  # The Claude Code GitHub App is not installed for this repository and
+  # CLAUDE_CODE_OAUTH_TOKEN is not set, so this workflow could only ever
+  # fail. It is kept for manual use: run it from the Actions tab, or with
+  # `gh workflow run claude-code-review.yml`.
+  workflow_dispatch:
 
 jobs:
   claude-review:
