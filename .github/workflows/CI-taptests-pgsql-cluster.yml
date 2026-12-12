@@ -77,7 +77,7 @@ jobs:
       run: |
         export WORKSPACE="${GITHUB_WORKSPACE}"
         export INFRA_ID="pgsql-cluster-${GITHUB_RUN_ID}"
-        export TAP_GROUP="legacy-g3"
+        export TAP_GROUP="legacy-g5"
         export TEST_PY_TAP_INCL="test_cluster_sync_pgsql-t"
         export PROXYSQL_CLUSTER_NODES=2
         source test/infra/common/env.sh
@@ -87,7 +87,7 @@ jobs:
       run: |
         export WORKSPACE="${GITHUB_WORKSPACE}"
         export INFRA_ID="pgsql-cluster-${GITHUB_RUN_ID}"
-        export TAP_GROUP="legacy-g3"
+        export TAP_GROUP="legacy-g5"
         export TEST_PY_TAP_INCL="test_cluster_sync_pgsql-t"
         export PROXYSQL_CLUSTER_NODES=2
         source test/infra/common/env.sh
@@ -98,7 +98,7 @@ jobs:
       run: |
         export WORKSPACE="${GITHUB_WORKSPACE}"
         export INFRA_ID="pgsql-cluster-${GITHUB_RUN_ID}"
-        export TAP_GROUP="legacy-g3"
+        export TAP_GROUP="legacy-g5"
         source test/infra/common/env.sh
         ./test/infra/control/stop-proxysql-isolated.bash || true
         ./test/infra/control/destroy-infras.bash || true
