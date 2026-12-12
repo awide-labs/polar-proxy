@@ -6,6 +6,10 @@ on:
       - v3.0
     paths:
       - test/infra/docker-base/Dockerfile
+  pull_request:
+    paths:
+      - test/infra/docker-base/Dockerfile
+      - .github/workflows/CI-push-ci-base-image.yml
   workflow_dispatch:
 
 env:
@@ -36,8 +40,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=latest
-            type=sha,prefix=
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/v3.0' }}
+            type=raw,value=${{ format('{0}', github.event.pull_request.head.sha || github.sha).substring(0, 7) }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
