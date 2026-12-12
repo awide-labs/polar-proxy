@@ -11,102 +11,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.workflow_run && github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: true
 
-env:
-  SHA: ${{ github.event.workflow_run && github.event.workflow_run.head_sha || github.sha }}
-
 jobs:
-  tests:
-    runs-on: ubuntu-22.04
+  run:
     if: ${{ github.event.workflow_run && github.event.workflow_run.conclusion == 'success' || ! github.event.workflow_run }}
-    strategy:
-      fail-fast: false
-      matrix:
-        testdist: [ 'ubuntu22-tap' ]
-    env:
-      TESTDIST: ${{ matrix.testdist }}
-      BLDCACHE: ${{ github.event.workflow_run && github.event.workflow_run.head_sha || github.sha }}_${{ matrix.testdist }}
-
-    steps:
-
-    - name: Checkout
-      uses: actions/checkout@v4
-
-    - name: Cache restore src
-      id: cache-src
-      uses: actions/cache/restore@v4
-      with:
-        key: ${{ env.BLDCACHE }}_src
-        fail-on-cache-miss: true
-        path: |
-          src/
-
-    - name: Cache restore test
-      id: cache-test
-      uses: actions/cache/restore@v4
-      with:
-        key: ${{ env.BLDCACHE }}_test
-        fail-on-cache-miss: true
-        path: |
-          test/
-
-    - name: Pull the CI base image
-      timeout-minutes: 15
-      # CI-push-ci-base-image.yml publishes this image from this
-      # repository, so the group does not rebuild the Dockerfile on every
-      # run. The package is public, and the tag carries the commit that
-      # built it, so the image stays pinned to the tree under test.
-      #
-      # The upstream workflow pulls a private package under the upstream
-      # namespace, which this fork cannot read; that pull fails with
-      # "denied" and the group never reaches the test cases.
-      env:
-        CI_BASE_IMAGE: ghcr.io/awide-labs/polar-proxy-ci-base
-        CI_BASE_TAG: ${{ env.SHA }}
-      run: |
-        set -euo pipefail
-        tag="${CI_BASE_TAG:0:7}"
-        echo ">>> pulling ${CI_BASE_IMAGE}:${tag}"
-        if ! docker pull "${CI_BASE_IMAGE}:${tag}"; then
-          echo ">>> ${CI_BASE_IMAGE}:${tag} unavailable, falling back to :latest"
-          docker pull "${CI_BASE_IMAGE}:latest"
-          tag="latest"
-        fi
-        docker tag "${CI_BASE_IMAGE}:${tag}" proxysql-ci-base:latest
-
-    - name: Start infrastructure
-      run: |
-        export WORKSPACE="${GITHUB_WORKSPACE}"
-        export INFRA_ID="pgsql-cluster-${GITHUB_RUN_ID}"
-        export TAP_GROUP="legacy-g5"
-        export TEST_PY_TAP_INCL="test_cluster_sync_pgsql-t"
-        export PROXYSQL_CLUSTER_NODES=2
-        source test/infra/common/env.sh
-        ./test/infra/control/ensure-infras.bash
-
-    - name: Run test_cluster_sync_pgsql-t
-      run: |
-        export WORKSPACE="${GITHUB_WORKSPACE}"
-        export INFRA_ID="pgsql-cluster-${GITHUB_RUN_ID}"
-        export TAP_GROUP="legacy-g5"
-        export TEST_PY_TAP_INCL="test_cluster_sync_pgsql-t"
-        export PROXYSQL_CLUSTER_NODES=2
-        source test/infra/common/env.sh
-        ./test/infra/control/run-tests-isolated.bash
-
-    - name: Cleanup
-      if: always()
-      run: |
-        export WORKSPACE="${GITHUB_WORKSPACE}"
-        export INFRA_ID="pgsql-cluster-${GITHUB_RUN_ID}"
-        export TAP_GROUP="legacy-g5"
-        source test/infra/common/env.sh
-        ./test/infra/control/stop-proxysql-isolated.bash || true
-        ./test/infra/control/destroy-infras.bash || true
-
-    - name: Archive logs
-      if: ${{ failure() && !cancelled() }}
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ github.workflow }}-${{ env.SHA }}-logs-run${{ github.run_number }}
-        path: |
-          ci_infra_logs/
+    # `write-all` is required for the callee's `use_oidc: true` Codecov
+    # upload step to mint a GitHub OIDC token. Reusable-workflow
+    # permissions are the intersection of caller + callee, so the
+    # caller has to grant id-token:write (and everything else included
+    # in write-all) for the callee's declaration to take effect. The
+    # callee declares write-all too, and the caller has to grant it for
+    # the callee's own declaration to take effect.
+    permissions: write-all
+    uses: ./.github/workflows/local-ci-taptests-pgsql-cluster.yml
+    secrets: inherit
+    with:
+      trigger: ${{ toJson(github) }}
