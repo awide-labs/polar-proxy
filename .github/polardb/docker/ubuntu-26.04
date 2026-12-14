@@ -1,0 +1,121 @@
+# Build environment for the PolarDB CI job.
+#
+# This image provides everything needed to build PolarDB from source, build
+# ProxySQL with the PolarDB extension, and run the PolarDB test suite.
+#
+# It is built from ubuntu:26.04 rather than from a published prebuilt image
+# on purpose: a workflow that pulls its own image from GHCR cannot run on a
+# fork pull request, because the fork has no permission to push to the
+# upstream registry. Building the image inside the job keeps the workflow
+# usable from a fork.
+#
+# Build:
+#   docker build -f .github/polardb/docker/ubuntu-26.04 \
+#                -t polar-proxy-ci:ubuntu-26.04 .
+#
+# The build context must be the repository root because the image copies the
+# PolarDB source checkout helper scripts out of the repository.
+FROM ubuntu:26.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG TZ=UTC
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=${TZ}
+
+# ---------------------------------------------------------------------------
+# Base packages
+# ---------------------------------------------------------------------------
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        automake \
+        autoconf \
+        bison \
+        build-essential \
+        ca-certificates \
+        cmake \
+        curl \
+        flex \
+        gcc \
+        g++ \
+        git \
+        iputils-ping \
+        iproute2 \
+        libaio-dev \
+        libcurl4-openssl-dev \
+        libdbi-perl \
+        libexpect-perl \
+        libfile-find-rule-perl \
+        libgnutls28-dev \
+        libicu-dev \
+        libipc-run-perl \
+        liblz4-dev \
+        libncurses-dev \
+        libpam0g-dev \
+        libpcre2-dev \
+        libreadline-dev \
+        libssl-dev \
+        libtirpc-dev \
+        libtool \
+        libunwind-dev \
+        libxml2-dev \
+        libxslt1-dev \
+        libzstd-dev \
+        lsb-release \
+        lcov \
+        make \
+        mysql-client \
+        net-tools \
+        openssl \
+        perl \
+        pkg-config \
+        postgresql-client \
+        procps \
+        python3 \
+        python3-dev \
+        python3-pip \
+        sudo \
+        sysbench \
+        uuid-dev \
+        vim \
+        wget \
+        zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# ccache: the PolarDB and ProxySQL builds are the expensive part of the job
+# ---------------------------------------------------------------------------
+RUN apt-get update && apt-get install -y --no-install-recommends ccache \
+    && rm -rf /var/lib/apt/lists/* \
+    && ccache --max-size=2G
+
+# ---------------------------------------------------------------------------
+# A non-root build user
+#
+# PostgreSQL refuses to run as root, so the cluster has to be owned by an
+# unprivileged user. The uid/gid is picked dynamically: Ubuntu 26.04 already
+# ships an account on uid/gid 1000, so a hardcoded id would fail the build.
+# The entrypoint reports the chosen id so the mounted cache directories can
+# be chowned to it.
+# ---------------------------------------------------------------------------
+RUN groupadd --system ci \
+    && useradd --system --gid ci -m -s /bin/bash ci \
+    && mkdir -p /home/ci/.ccache \
+    && chown -R ci:ci /home/ci \
+    && echo "ci:x:$(id -u ci):$(id -g ci)" > /etc/ci-user
+
+ENV CCACHE_DIR=/home/ci/.ccache \
+    CI_REPO_ROOT=/workspace/polar-proxy \
+    CI_BUILD_ROOT=/workspace/polar-proxy/.github/polardb/build \
+    CI_LOG_DIR=/workspace/polar-proxy/.github/polardb/ci-logs \
+    PATH=/usr/lib/ccache:$PATH
+
+WORKDIR /home/ci
+
+# The entrypoint prepares the mounted workspace and drops to the unprivileged
+# user before any PostgreSQL process starts.
+COPY .github/polardb/docker/entrypoint.sh /usr/local/bin/ci-entrypoint
+RUN chmod +x /usr/local/bin/ci-entrypoint
+
+ENTRYPOINT ["/usr/local/bin/ci-entrypoint"]
+CMD ["bash"]
