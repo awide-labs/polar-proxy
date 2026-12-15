@@ -370,6 +370,40 @@ the commits of a branch (except merge commits). A commit that must keep
 trailing whitespace, such as a verbatim import of third-party code, can say so
 with the `Skip-trailing-whitespace: true` footer.
 
+## Automated Checks
+
+The rules above are enforced automatically on every pull request by the
+`precheck` workflow (`.github/workflows/precheck.yml`). It runs one check
+per rule:
+
+- commit messages against the Conventional Commits format
+- added lines against the trailing whitespace rule
+- user-visible changes against the changelog requirement
+
+A failing check reports each offending commit with the reason. Warnings do
+not fail the check, but they are recorded as workflow annotations, added to
+the job summary and posted as a pull request comment, once per distinct
+warning.
+
+The workflow can also be run by hand, with the ref to check as its input:
+
+```bash
+gh workflow run precheck --ref v3.0 -f head_ref=my-branch
+```
+
+The checks live in `.ci/` and are shared with the downstream fork. The same
+checks run locally, so they can be run before pushing:
+
+```bash
+.ci/check-commit-format.sh origin/v3.0
+.ci/check-trailing-whitespace.sh origin/v3.0
+.ci/check-changelog.sh origin/v3.0
+```
+
+Commits that arrive with a merge are exempt, since their message format was
+not written here. Every commit written in this repository is checked,
+whoever wrote it. See [`.ci/README.md`](.ci/README.md) for details.
+
 ## Testing
 
 All pull requests go through automated testing. Run relevant tests locally

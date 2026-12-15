@@ -1,0 +1,126 @@
+name: precheck
+
+# Pull requests run the precheck suite: the contribution rules documented in
+# CONTRIBUTING.md are enforced on every pull request, and the findings are
+# reported as annotations and PR comments.
+#
+# The checks are deliberately narrow. They police the shape of a change
+# (commit messages, whitespace, changelog) rather than the correctness of
+# the code, which the CI-* workflows cover.
+#
+# The check scripts live in .ci/ and are shared with the downstream fork, so
+# they are imported into v3.0 unchanged. This workflow only provides the
+# GitHub integration: it runs the checks and routes their warnings to the
+# pull request.
+
+on:
+  pull_request:
+    branches: [ v3.0 ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  # A manual run checks the commits of a ref against origin/v3.0.
+  workflow_dispatch:
+    inputs:
+      head_ref:
+        description: 'The ref to check, for example my-branch'
+        required: true
+        type: string
+
+concurrency:
+  group: precheck-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  # One job runs all the checks, so the ruleset needs a single required
+  # check instead of one per rule.
+  precheck:
+    name: Precheck
+    runs-on: ubuntu-latest
+    env:
+      # .ci/common.sh sources this file, relative to the repository root, to
+      # implement the on_warning_hook that turns the warnings of the checks
+      # into workflow annotations, job summary entries and PR comments.
+      CI_WARNING_HOOK: .github/pr-comments.sh
+      # The ref to check out. A pull request is checked out from the
+      # refs/pull/N/head ref of the base repository, which exists for every
+      # pull request, also for one from a fork, where the head commit itself
+      # only exists in the fork. The workflow runs on pull_request, not on
+      # pull_request_target, so a fork pull request gets no write token and
+      # no secrets.
+      CHECKOUT_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || inputs.head_ref }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+          fetch-depth: 0
+
+      - name: Resolve the commit range
+        id: range
+        run: |
+          set -euo pipefail
+
+          base="origin/${{ github.base_ref || 'v3.0' }}"
+
+          # The head of the range is the commit that was checked out, so it
+          # does not matter whether the checkout came from a pull request
+          # ref or from a branch name.
+          head="$(git rev-parse HEAD)"
+
+          # The check scripts report "No commits found in range, skipping
+          # check" and exit 0 when the base ref cannot be resolved. That
+          # would report the check as passed without checking anything, so
+          # the range is resolved here and the job fails when it is empty.
+          if ! git rev-parse --verify --quiet "${base}" >/dev/null; then
+            echo "::error title=precheck::The base ref ${base} cannot be resolved"
+            exit 1
+          fi
+
+          count=$(git rev-list --count "${base}..${head}" || echo 0)
+          if [ "${count}" -eq 0 ]; then
+            echo "::error title=precheck::The range ${base}..${head} is empty"
+            exit 1
+          fi
+
+          echo "The range ${base}..${head} holds ${count} commit(s)."
+          echo "base=${base}" >> "${GITHUB_OUTPUT}"
+          echo "head=${head}" >> "${GITHUB_OUTPUT}"
+
+      - name: Check commit format
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check-commit-format.sh \
+            "${{ steps.range.outputs.base }}" \
+            "${{ steps.range.outputs.head }}"
+
+      - name: Check trailing whitespace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check-trailing-whitespace.sh \
+            "${{ steps.range.outputs.base }}" \
+            "${{ steps.range.outputs.head }}"
+
+      - name: Check changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check-changelog.sh \
+            "${{ steps.range.outputs.base }}" \
+            "${{ steps.range.outputs.head }}"
+
+      - name: Report the commits excluded from validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          .ci/check-merges.sh \
+            "${{ steps.range.outputs.base }}" \
+            "${{ steps.range.outputs.head }}"
