@@ -4,8 +4,7 @@ on:
   push:
     branches:
       - v3.0
-    paths:
-      - test/infra/docker-base/Dockerfile
+      - 'XCOM-263-*'
   workflow_dispatch:
 
 env:
@@ -36,7 +35,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/v3.0' }}
             type=sha,prefix=
 
       - name: Build and push Docker image

@@ -14,8 +14,15 @@ concurrency:
 jobs:
   run:
     if: ${{ github.event.workflow_run && github.event.workflow_run.conclusion == 'success' || ! github.event.workflow_run }}
+    # `write-all` is required for the callee's `use_oidc: true` Codecov
+    # upload step to mint a GitHub OIDC token. Reusable-workflow
+    # permissions are the intersection of caller + callee, so the
+    # caller has to grant id-token:write (and everything else included
+    # in write-all) for the callee's declaration to take effect. The
+    # callee declares write-all too, and the caller has to grant it for
+    # the callee's own declaration to take effect.
     permissions: write-all
-    uses: sysown/proxysql/.github/workflows/ci-taptests-pgsql-cluster.yml@GH-Actions
+    uses: ./.github/workflows/local-ci-taptests-pgsql-cluster.yml
     secrets: inherit
     with:
       trigger: ${{ toJson(github) }}
