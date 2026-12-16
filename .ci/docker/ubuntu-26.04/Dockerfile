@@ -52,6 +52,8 @@ RUN --mount=type=bind,source=docker,target=/mnt/ci-docker \
     ruby-dev \
     iproute2 \
     mysql-client \
+    lcov \
+    libprotobuf-dev \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Pin CMake below 4.0 instead of using Ubuntu 26.04's apt package: CMake 4.0
