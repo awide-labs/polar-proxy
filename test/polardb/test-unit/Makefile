@@ -206,6 +206,10 @@ check: all
 	done
 	$(PYTHON) $(POLARDB_PYTHON_TESTS)
 
+.PHONY: print-unit-tests
+print-unit-tests:
+	@echo $(POLARDB_UNIT_TESTS)
+
 # Convenience aliases: `make polardb_routing_lsn_unit-t` builds the bin/ target.
 $(POLARDB_UNIT_TESTS): %: $(BINDIR)/%
 
