@@ -824,11 +824,27 @@ static void test_pgsql_get_current_query_rules_columns() {
 	GloPgQPro->sort();
 	GloPgQPro->commit();
 
+	// POLARDB_PROXY inserts replica_eligible between multiplex and log.
+#if POLARDB_PROXY
+	const int expected_columns = 36;
+	const int idx_replica_eligible = 30;
+	const int idx_log = 31;
+	const int idx_apply = 32;
+	const int idx_comment = 34;
+	const int row_field_checks = 12;
+#else
+	const int expected_columns = 35;
+	const int idx_log = 30;
+	const int idx_apply = 31;
+	const int idx_comment = 33;
+	const int row_field_checks = 11;
+#endif
+
 	SQLite3_result *result = GloPgQPro->get_current_query_rules();
 	ok(result != nullptr, "PgSQL QP: get_current_query_rules returns non-null");
 	if (result != nullptr) {
-		ok(result->columns == 35,
-			"PgSQL QP: result has 35 columns");
+		ok(result->columns == expected_columns,
+			"PgSQL QP: result has %d columns", expected_columns);
 		ok(result->rows_count == 1,
 			"PgSQL QP: result has 1 row");
 		if (result->rows_count == 1) {
@@ -849,25 +865,31 @@ static void test_pgsql_get_current_query_rules_columns() {
 				"PgSQL QP: match_pattern field is '^SELECT'");
 			ok(fields[12] != nullptr && strcmp(fields[12], "CASELESS,GLOBAL") == 0,
 				"PgSQL QP: re_modifiers field is 'CASELESS,GLOBAL'");
-			// [15]=destination_hostgroup, [20]=timeout, [30]=log, [31]=apply
+			// [15]=destination_hostgroup, [20]=timeout
 			ok(strcmp(fields[15], "7") == 0,
 				"PgSQL QP: destination_hostgroup field is '7'");
 			ok(strcmp(fields[20], "3000") == 0,
 				"PgSQL QP: timeout field is '3000'");
-			ok(strcmp(fields[30], "1") == 0,
+#if POLARDB_PROXY
+			ok(fields[idx_replica_eligible] != nullptr
+				&& strcmp(fields[idx_replica_eligible], "-1") == 0,
+				"PgSQL QP: replica_eligible field is '-1'");
+#endif
+			ok(strcmp(fields[idx_log], "1") == 0,
 				"PgSQL QP: log field is '1'");
-			ok(strcmp(fields[31], "1") == 0,
+			ok(strcmp(fields[idx_apply], "1") == 0,
 				"PgSQL QP: apply field is '1'");
-			ok(fields[33] != nullptr && strcmp(fields[33], "test comment") == 0,
+			ok(fields[idx_comment] != nullptr
+				&& strcmp(fields[idx_comment], "test comment") == 0,
 				"PgSQL QP: comment field is 'test comment'");
 		} else {
-			for (int i = 0; i < 13; i++) {
+			for (int i = 0; i < row_field_checks; i++) {
 				ok(0, "PgSQL QP: field check skipped (no rows)");
 			}
 		}
 		delete result;
 	} else {
-		for (int i = 0; i < 15; i++) {
+		for (int i = 0; i < 2 + row_field_checks; i++) {
 			ok(0, "PgSQL QP: get_current_query_rules column check (skipped)");
 		}
 	}
@@ -1486,7 +1508,11 @@ static void test_pgsql_memory_tracking() {
 // ============================================================================
 
 int main() {
+#if POLARDB_PROXY
+	plan(260);
+#else
 	plan(259);
+#endif
 
 	test_init_minimal();
 	test_init_query_processor();
@@ -1512,7 +1538,7 @@ int main() {
 	test_pgsql_rule_attributes_flagouts();   // 7 tests
 	test_pgsql_stats_commands_counters();    // 4 tests
 	test_pgsql_stats_query_rules();          // 3 tests
-	test_pgsql_get_current_query_rules_columns(); // 14 tests
+	test_pgsql_get_current_query_rules_columns(); // 14 tests (15 with POLARDB_PROXY)
 	test_pgsql_rule_sorting();               // 4 tests
 	test_pgsql_flag_chaining();              // 1 test
 	test_pgsql_query_parser_command_type();  // 126 tests (bulk coverage of switch)
