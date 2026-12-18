@@ -3349,7 +3349,7 @@ bool PgSQL_HostGroups_Manager::commit(
 				if (atoi(r->fields[6])!=atoi(r->fields[15])) {
 					server_mutated=true;
 					if (GloPTH->variables.hostgroup_manager_verbose)
-					proxy_info("Changing max_connections for server %d:%s:%d (%s:%d) from %d (%ld) to %d\n" , mysrvc->myhgc->hid , mysrvc->address, mysrvc->port, r->fields[1], atoi(r->fields[2]), atoi(r->fields[6]) , mysrvc->max_connections , atoi(r->fields[15]));
+					proxy_info("Changing max_connections for server %d:%s:%d (%s:%d) from %d (%ld) to %d\n" , mysrvc->myhgc->hid , mysrvc->address, mysrvc->port, r->fields[1], atoi(r->fields[2]), atoi(r->fields[6]) , mysrvc->max_connections.load() , atoi(r->fields[15]));
 					mysrvc->max_connections=atoi(r->fields[15]);
 				}
 				if (atoi(r->fields[7])!=atoi(r->fields[16])) {
@@ -3630,7 +3630,7 @@ void PgSQL_HostGroups_Manager::generate_pgsql_servers_table(int *_onlyhg) {
 						st=(char *)"SHUNNED";
 						break;
 				}
-				fprintf(stderr,"HID: %d , address: %s , port: %d , weight: %ld , status: %s , max_connections: %ld , max_replication_lag: %u , use_ssl: %u , max_latency_ms: %u , comment: %s\n", mysrvc->myhgc->hid, mysrvc->address, mysrvc->port, mysrvc->weight, st, mysrvc->max_connections, mysrvc->max_replication_lag, mysrvc->use_ssl, mysrvc->max_latency_us*1000, mysrvc->comment);
+				fprintf(stderr,"HID: %d , address: %s , port: %d , weight: %ld , status: %s , max_connections: %ld , max_replication_lag: %u , use_ssl: %u , max_latency_ms: %u , comment: %s\n", mysrvc->myhgc->hid, mysrvc->address, mysrvc->port, mysrvc->weight, st, mysrvc->max_connections.load(), mysrvc->max_replication_lag, mysrvc->use_ssl, mysrvc->max_latency_us*1000, mysrvc->comment);
 			}
 			lst->add(mysrvc);
 			if (lst->len==32) {
@@ -7210,7 +7210,7 @@ int PgSQL_HostGroups_Manager::create_new_server_in_hg(
 		add(mysrvc,hid);
 		proxy_info(
 			"Adding new discovered %s node %s:%d with: hostgroup=%d, weight=%ld, max_connections=%ld, use_ssl=%d\n",
-			srv_info.kind.c_str(), c_hostname, srv_info.port, hid, mysrvc->weight, mysrvc->max_connections,
+			srv_info.kind.c_str(), c_hostname, srv_info.port, hid, mysrvc->weight, mysrvc->max_connections.load(),
 			mysrvc->use_ssl
 		);
 
@@ -7235,7 +7235,7 @@ int PgSQL_HostGroups_Manager::create_new_server_in_hg(
 				"Found healthy previously discovered %s node %s:%d as 'OFFLINE_HARD', setting back as 'ONLINE' with:"
 					" hostgroup=%d, weight=%ld, max_connections=%ld, use_ssl=%d\n",
 				srv_info.kind.c_str(), srv_info.addr.c_str(), srv_info.port, hid, mysrvc->weight,
-				mysrvc->max_connections, mysrvc->use_ssl
+				mysrvc->max_connections.load(), mysrvc->use_ssl
 			);
 
 			res = 0;
@@ -7409,7 +7409,7 @@ PgSQL_SrvC* PgSQL_HostGroups_Manager::HostGroup_Server_Mapping::insert_HGM(unsig
 				
 				mysrvc->weight = srv->weight;
 				mysrvc->compression = srv->compression;
-				mysrvc->max_connections = srv->max_connections;
+				mysrvc->max_connections = srv->max_connections.load();
 				mysrvc->max_replication_lag = srv->max_replication_lag;
 				mysrvc->use_ssl = srv->use_ssl;
 				mysrvc->max_latency_us = srv->max_latency_us;
@@ -7427,7 +7427,7 @@ PgSQL_SrvC* PgSQL_HostGroups_Manager::HostGroup_Server_Mapping::insert_HGM(unsig
 						" hostgroup_id=%d, weight=%ld, compression=%d, max_connections=%ld, use_ssl=%d,"
 						" max_replication_lag=%d, max_latency_ms=%d, comment=%s\n",
 						mysrvc->address, mysrvc->port, hostgroup_id, mysrvc->weight, mysrvc->compression,
-						mysrvc->max_connections, mysrvc->use_ssl, mysrvc->max_replication_lag, (mysrvc->max_latency_us / 1000),
+						mysrvc->max_connections.load(), mysrvc->use_ssl, mysrvc->max_replication_lag, (mysrvc->max_latency_us / 1000),
 						mysrvc->comment
 					);
 				}
