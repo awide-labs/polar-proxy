@@ -303,7 +303,7 @@ static void polardb_trace_split_warmup_target_declined(
 			? mysrvc->ConnectionsUsed->conns_length() : 0,
 		(mysrvc && mysrvc->ConnectionsFree)
 			? mysrvc->ConnectionsFree->conns_length() : 0,
-		mysrvc ? mysrvc->max_connections : 0,
+		mysrvc ? mysrvc->max_connections.load() : 0,
 		req.username.c_str(), req.dbname.c_str(),
 		req.startup_client.identity.host.c_str(),
 		req.startup_client.identity.port,

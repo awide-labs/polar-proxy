@@ -568,7 +568,7 @@ class PgSQL_SrvC {	// MySQL Server Container
 	int64_t weight;
 	enum MySerStatus status;
 	unsigned int compression;
-	int64_t max_connections;
+	std::atomic<int64_t> max_connections;
 	unsigned int aws_aurora_current_lag_us;
 	unsigned int max_replication_lag;
 	unsigned int max_connections_used; // The maximum number of connections that has been opened
