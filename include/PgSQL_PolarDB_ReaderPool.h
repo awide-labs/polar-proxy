@@ -107,6 +107,27 @@ struct PgSQL_SplitWarmupRequest {
 	unsigned int target_required_free_count = 0;
 	uint64_t target_server_list_generation = 0;
 
+	/**
+	 * @brief SCRAM keys from the requesting client's login.
+	 *
+	 * Set when the user's stored secret is a SCRAM verifier: the backend
+	 * cannot be logged in to with the verifier itself, so the warmed
+	 * connection authenticates with these keys, like a connection the session
+	 * opens on its own. The client key is password-equivalent, so every copy
+	 * is wiped when it is destroyed.
+	 */
+	struct ScramKeys {
+		uint8_t client_key[32] = {};
+		uint8_t server_key[32] = {};
+		bool valid = false;
+
+		ScramKeys() = default;
+		ScramKeys(const ScramKeys&) = default;
+		ScramKeys& operator=(const ScramKeys&) = default;
+		~ScramKeys();
+	};
+	ScramKeys scram_keys;
+
 	PgSQL_SplitWarmupRequest() = default;
 	PgSQL_SplitWarmupRequest(
 		unsigned int hg,
@@ -207,8 +228,9 @@ public:
 	 * @param startup_client Startup client context captured from the requesting
 	 *        session; it must be valid for startup or the request is dropped.
 	 * @param client_conn Connection sampled for the startup parameters to
-	 *        replay on the warmed backend. It is only read, never retained, and
-	 *        may be null, in which case no startup parameters are captured.
+	 *        replay on the warmed backend and for the SCRAM keys of the
+	 *        client's login. It is only read, never retained, and may be null,
+	 *        in which case neither is captured.
 	 * @param target_server Optional reader to pin the warmup to. When given, its
 	 *        address and port must be set, and the current server-list
 	 *        generation is recorded so the request is dropped if the topology
