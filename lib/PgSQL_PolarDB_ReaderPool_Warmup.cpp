@@ -20,6 +20,7 @@
 #include <climits>
 #include <cstdlib>
 #include <cstring>
+#include <openssl/crypto.h>
 #include <poll.h>
 #include <vector>
 
@@ -66,6 +67,17 @@ void PgSQL_PolarDB_ReaderPool::shutdown() {
 		delete split_warmup_thread_;
 		split_warmup_thread_ = nullptr;
 	}
+}
+
+static_assert(sizeof(PgSQL_SplitWarmupRequest::ScramKeys::client_key) ==
+		PGSQL_SCRAM_KEY_LEN &&
+	sizeof(PgSQL_SplitWarmupRequest::ScramKeys::server_key) ==
+		PGSQL_SCRAM_KEY_LEN,
+	"split warmup SCRAM keys must match the connection's key size");
+
+PgSQL_SplitWarmupRequest::ScramKeys::~ScramKeys() {
+	OPENSSL_cleanse(client_key, sizeof(client_key));
+	OPENSSL_cleanse(server_key, sizeof(server_key));
 }
 
 static std::string polardb_split_warmup_key(
@@ -426,8 +438,9 @@ bool PgSQL_PolarDB_ReaderPool::apply_split_warmup_startup_parameters(
  * @param startup_client       Client startup context the warmed backend must
  *                             reproduce. Must be valid for startup.
  * @param client_conn          Client connection to copy the session startup
- *                             variables from. May be null, in which case no
- *                             startup parameters are captured.
+ *                             variables and the SCRAM keys of the client's
+ *                             login from. May be null, in which case neither
+ *                             is captured.
  * @param target_server        When non-null, ask for a single connection to this
  *                             one server as a targeted repair, checked against the
  *                             current server list generation so a stale target is
@@ -507,6 +520,16 @@ void PgSQL_PolarDB_ReaderPool::request_split_warmup(
 		pgsql_thread___polardb_startup_config_generation;
 	polardb_split_warmup_capture_startup_parameters(
 		base_request, client_conn);
+	if (client_conn && client_conn->userinfo &&
+			client_conn->userinfo->has_scram_keys) {
+		memcpy(base_request.scram_keys.client_key,
+			client_conn->userinfo->scram_client_key,
+			sizeof(base_request.scram_keys.client_key));
+		memcpy(base_request.scram_keys.server_key,
+			client_conn->userinfo->scram_server_key,
+			sizeof(base_request.scram_keys.server_key));
+		base_request.scram_keys.valid = true;
+	}
 
 	bool notify_executor = false;
 	bool queued = false;
@@ -1447,6 +1470,15 @@ void PgSQL_PolarDB_ReaderPool::warm_split_pools() {
 			const_cast<char*>(req.password.c_str()),
 			const_cast<char*>(req.dbname.c_str()),
 			nullptr);
+		if (req.scram_keys.valid) {
+			memcpy(conn->userinfo->scram_client_key,
+				req.scram_keys.client_key,
+				sizeof(conn->userinfo->scram_client_key));
+			memcpy(conn->userinfo->scram_server_key,
+				req.scram_keys.server_key,
+				sizeof(conn->userinfo->scram_server_key));
+			conn->userinfo->has_scram_keys = true;
+		}
 #if POLARDB_PROXY
 		conn->set_polardb_startup_settings(
 			warmup_profile, req.startup_identity_mode,
