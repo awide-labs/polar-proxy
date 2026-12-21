@@ -565,8 +565,14 @@ static void test_core_match_pool_concurrent_boundaries() {
 	});
 
 	for (unsigned int i = 0; i < 20; i++) {
+		PgHGM->wrlock();
 		reader->set_status(MYSQL_SERVER_STATUS_OFFLINE_HARD);
+		PgHGM->wrunlock();
+
+		PgHGM->wrlock();
 		reader->set_status(MYSQL_SERVER_STATUS_ONLINE);
+		PgHGM->wrunlock();
+
 		add_connections();
 		std::this_thread::yield();
 	}
@@ -580,7 +586,7 @@ static void test_core_match_pool_concurrent_boundaries() {
 
 	ok(transfers.load(std::memory_order_relaxed) > 0 &&
 			sweep_count.load(std::memory_order_relaxed) > 0,
-		"PostgreSQL core boundary concurrency: transfers overlap pool sweeps and status changes");
+		"PostgreSQL core boundary concurrency: transfers overlap pool sweeps while status changes are HGM-serialized");
 	ok(ping_extractions.load(std::memory_order_relaxed) > 0 &&
 			missing_server_snapshot_connections.load(std::memory_order_relaxed) == 0,
 		"PostgreSQL core boundary concurrency: extracted ping connections retain their server snapshot");
