@@ -98,7 +98,7 @@ static void test_writer_epoch_change_resets_lsn_caches() {
 	// Re-stage the same replication group with a NEW writer address: this is the
 	// writer-identity change under test, so only servers_add + commit (no
 	// replication-hostgroups reload) — not the full stage_polardb_topology block.
-	ok(PgHGM->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result(
 			writer_hg, "polardb-writer-new", 15432,
 			reader_hg, "polardb-reader", 15433)) == 0,
 		"PolarDB HGM: changed writer identity staged for commit");
@@ -193,7 +193,7 @@ static void test_writer_epoch_change_serializes_rfq_publication() {
 	auto server_snapshot = PgHGM->get_polardb_server_list_snapshot();
 	ok(server_snapshot != nullptr && old_scope.valid(),
 		"PolarDB RFQ/reset serialization: old writer scope and server lifetime are pinned");
-	ok(PgHGM->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result(
 			writer_hg, "polardb-race-writer-new", 15532,
 			reader_hg, "polardb-race-reader", 15533)) == 0,
 		"PolarDB RFQ/reset serialization: changed writer identity is staged");
@@ -764,7 +764,7 @@ static void test_server_selection_snapshot_refresh_and_immutability() {
 	ok(unit_snapshot_server_options_equal(before_entry, 1, 50, 0),
 		"PolarDB selector snapshot: initial server options are captured");
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result_with_reader_options(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_with_reader_options(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_addr, reader_port,
 			7, 160, 200)) == 0,
@@ -846,7 +846,7 @@ static void test_replica_requirement_rejects_unknown_writer() {
 		"PolarDB replica requirement: acquisition rejects an all-offline writer list");
 	writer->set_status(MYSQL_SERVER_STATUS_ONLINE);
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			reader_hg, reader_addr, reader_port)) == 0,
 		"PolarDB replica requirement: reader-only server table is staged");
 	PgHGM->save_incoming_pgsql_table(
@@ -893,7 +893,7 @@ static void test_reader_selection_reload_concurrency() {
 	stage_polardb_topology(PgHGM, "PolarDB selector reload",
 		writer_hg, writer_addr, writer_port,
 		reader_hg, reader_addr, reader_port);
-	ok(PgHGM->servers_add(make_pgsql_servers_result_with_reader_options(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_with_reader_options(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_addr, reader_port,
 			3, 80, 100)) == 0,
@@ -962,7 +962,7 @@ static void test_reader_selection_reload_concurrency() {
 
 	for (unsigned int iteration = 0; iteration < 40; iteration++) {
 		const bool use_options_b = (iteration & 1U) != 0;
-		if (PgHGM->servers_add(make_pgsql_servers_result_with_reader_options(
+		if (unit_servers_add(PgHGM, make_pgsql_servers_result_with_reader_options(
 				writer_hg, writer_addr, writer_port,
 				reader_hg, reader_addr, reader_port,
 				use_options_b ? 7 : 3,
@@ -1005,7 +1005,7 @@ static void test_server_list_snapshot_survives_topology_purge() {
 			before, reader_hg, reader),
 		"PolarDB server-list snapshot: current list contains staged reader");
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-snapshot-writer", 17432)) == 0,
 		"PolarDB server-list snapshot: writer-only table staged for removal");
 	PgHGM->save_incoming_pgsql_table(
@@ -1013,7 +1013,7 @@ static void test_server_list_snapshot_survives_topology_purge() {
 		"pgsql_replication_hostgroups");
 	ok(PgHGM->commit({}, {}, false, false),
 		"PolarDB server-list snapshot: missing reader marked offline");
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-snapshot-writer", 17432)) == 0,
 		"PolarDB server-list snapshot: writer-only table staged for purge");
 	PgHGM->save_incoming_pgsql_table(
@@ -1073,7 +1073,7 @@ static void test_selected_server_survives_concurrent_purge() {
 		returned.store(true, std::memory_order_release);
 	});
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-lifetime-writer", 22372)) == 0,
 		"PolarDB selected-server lifetime: writer-only table staged for removal");
 	PgHGM->save_incoming_pgsql_table(
@@ -1081,7 +1081,7 @@ static void test_selected_server_survives_concurrent_purge() {
 		"pgsql_replication_hostgroups");
 	assert(PgHGM->commit({}, {}, false, false));
 	(void)PgHGM->get_polardb_server_list_snapshot();
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-lifetime-writer", 22372)) == 0,
 		"PolarDB selected-server lifetime: writer-only table staged for purge");
 	PgHGM->save_incoming_pgsql_table(
@@ -1145,7 +1145,7 @@ static void test_idle_ping_connection_survives_topology_purge() {
 	ok(reader->remove_used_connection(conn),
 		"PolarDB idle-ping lifetime: external ping connection can leave core USED for purge test");
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-ping-lifetime-writer", 22376)) == 0,
 		"PolarDB idle-ping lifetime: writer-only table staged for removal");
 	PgHGM->save_incoming_pgsql_table(
@@ -1153,7 +1153,7 @@ static void test_idle_ping_connection_survives_topology_purge() {
 		"pgsql_replication_hostgroups");
 	assert(PgHGM->commit({}, {}, false, false));
 	(void)PgHGM->get_polardb_server_list_snapshot();
-	ok(PgHGM->servers_add(make_pgsql_servers_result_single(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-ping-lifetime-writer", 22376)) == 0,
 		"PolarDB idle-ping lifetime: writer-only table staged for purge");
 	PgHGM->save_incoming_pgsql_table(

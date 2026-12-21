@@ -793,7 +793,7 @@ static void test_reader_pool_reservation_lifecycle() {
 static void test_reader_capacity_group_confirmation() {
 	const int writer_hg = 1110;
 	const int reader_hg = 1111;
-	ok(PgHGM->servers_add(make_pgsql_servers_result_two_readers(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_two_readers(
 			writer_hg, "polardb-capacity-scope-writer", 25110,
 			reader_hg,
 			"polardb-capacity-scope-reader-a", 25111,
@@ -950,7 +950,7 @@ static void test_reader_capacity_group_confirmation() {
 static void test_writer_capacity_admission_shape() {
 	const int writer_hg = 1120;
 	const int reader_hg = 1121;
-	ok(PgHGM->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result(
 			writer_hg, "polardb-writer-capacity-writer", 25120,
 			reader_hg, "polardb-writer-capacity-reader", 25121,
 			/*writer_max_connections=*/1)) == 0,

@@ -45,6 +45,9 @@ SQLite3_result* make_pgsql_servers_result(
 	int writer_hg, const char* writer_addr, int writer_port,
 	int reader_hg, const char* reader_addr, int reader_port,
 	int writer_max_connections = 50);
+// servers_add() only reads the resultset; free it after the call.
+int unit_servers_add(
+	PgSQL_HostGroups_Manager* hgm, SQLite3_result* result);
 SQLite3_result* make_pgsql_servers_result_two_readers(
 	int writer_hg, const char* writer_addr, int writer_port,
 	int reader_hg,
