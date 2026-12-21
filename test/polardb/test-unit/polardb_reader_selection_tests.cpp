@@ -470,7 +470,7 @@ static void test_two_reader_busy_selected_uses_peer() {
 static void test_two_reader_unequal_weights_keep_global_sequence() {
 	const int writer_hg = 914;
 	const int reader_hg = 915;
-	ok(PgHGM->servers_add(make_pgsql_servers_result_two_readers(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_two_readers(
 			writer_hg, "polardb-weighted-writer", 22392,
 			reader_hg,
 			"polardb-weighted-reader-a", 22393,
@@ -572,7 +572,7 @@ static void test_unusable_third_keeps_multi_reader_policy() {
 		(char*)"polardb parity unusable reader"
 	};
 	servers->add_row(unusable_row);
-	ok(PgHGM->servers_add(servers) == 0,
+	ok(unit_servers_add(PgHGM, servers) == 0,
 		"PolarDB reader parity: two usable readers and one unusable reader are staged");
 	PgHGM->save_incoming_pgsql_table(
 		make_polardb_replication_row(writer_hg, reader_hg),
@@ -775,7 +775,7 @@ static void test_multi_reader_selection_samples_two_servers() {
 		(char*)"polardb multi-reader unit reader"
 	};
 	servers->add_row(reader_row);
-	ok(PgHGM->servers_add(servers) == 0,
+	ok(unit_servers_add(PgHGM, servers) == 0,
 		"PolarDB multi-reader selection: writer and three readers staged for commit");
 	PgHGM->save_incoming_pgsql_table(
 		make_polardb_replication_row(writer_hg, reader_hg),

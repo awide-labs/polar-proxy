@@ -2340,7 +2340,7 @@ static void test_extended_wait_routes_only_execute_to_reader() {
 	const int reader_hg = 983;
 	const uint64_t target_lsn = 0x4510;
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result(
 			writer_hg, "polardb-v15-wait-writer", 26432,
 			reader_hg, "polardb-v15-wait-reader", 26433)) == 0,
 		"PolarDB v15_wait route: writer and reader staged for commit");
@@ -2504,7 +2504,7 @@ static void test_extended_wait_routes_only_execute_to_reader() {
 
 	const int v15_writer_hg = 984;
 	const int v15_reader_hg = 985;
-	ok(PgHGM->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result(
 			v15_writer_hg, "polardb-v15-writer", 26434,
 			v15_reader_hg, "polardb-v15-reader", 26435)) == 0,
 		"PolarDB v15 route: writer and reader staged for commit");

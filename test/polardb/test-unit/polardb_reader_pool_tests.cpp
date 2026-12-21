@@ -2277,7 +2277,6 @@ static void test_classic_free_profile_mismatch_drops_backend() {
 			polardb_st_var_rfq_profile_skipped] == skipped_before,
 		"PolarDB classic free profile mismatch: exact-only lookup performs no profile scan");
 	reader->ConnectionsFree->remove(stale);
-	stale->pgsql_conn = nullptr;
 	delete stale;
 }
 

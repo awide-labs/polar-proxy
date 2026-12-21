@@ -55,6 +55,13 @@ SQLite3_result* make_polardb_replication_row(
 		writer_hg, reader_hg, "v15");
 }
 
+int unit_servers_add(
+		PgSQL_HostGroups_Manager* hgm, SQLite3_result* result) {
+	const int rc = hgm->servers_add(result);
+	delete result;
+	return rc;
+}
+
 SQLite3_result* make_pgsql_servers_result(
 		int writer_hg, const char* writer_addr, int writer_port,
 		int reader_hg, const char* reader_addr, int reader_port,
@@ -285,7 +292,7 @@ void stage_polardb_topology(
 		PgSQL_HostGroups_Manager* hgm, const char* label,
 		int writer_hg, const char* writer_addr, int writer_port,
 		int reader_hg, const char* reader_addr, int reader_port) {
-	ok(hgm->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(hgm, make_pgsql_servers_result(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_addr, reader_port)) == 0,
 		"%s: writer and reader staged for commit", label);
@@ -300,7 +307,7 @@ void stage_polardb_topology_with_txn_split(
 		PgSQL_HostGroups_Manager* hgm, const char* label,
 		int writer_hg, const char* writer_addr, int writer_port,
 		int reader_hg, const char* reader_addr, int reader_port) {
-	ok(hgm->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(hgm, make_pgsql_servers_result(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_addr, reader_port)) == 0,
 		"%s: writer and reader staged for commit", label);
@@ -319,7 +326,7 @@ void stage_polardb_topology_two_readers(
 		const char* first_reader_addr, int first_reader_port,
 		const char* second_reader_addr, int second_reader_port,
 		int first_reader_weight, int second_reader_weight) {
-	ok(hgm->servers_add(make_pgsql_servers_result_two_readers(
+	ok(unit_servers_add(hgm, make_pgsql_servers_result_two_readers(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, first_reader_addr, first_reader_port,
 			second_reader_addr, second_reader_port,
@@ -532,7 +539,7 @@ void stage_polardb_topology_many_readers(
 		int writer_hg, const char* writer_addr, int writer_port,
 		int reader_hg, const char* reader_prefix, int reader_count,
 		int reader_base_port, int reader_weight) {
-	ok(hgm->servers_add(make_pgsql_servers_result_many_readers(
+	ok(unit_servers_add(hgm, make_pgsql_servers_result_many_readers(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_prefix, reader_count, reader_base_port,
 			reader_weight)) == 0,
@@ -724,6 +731,5 @@ bool unit_reader_pool_clear_shared(
 	if (!reader->remove_free_connection(conn)) {
 		return false;
 	}
-	conn->pgsql_conn = nullptr;
 	return true;
 }

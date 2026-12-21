@@ -1910,7 +1910,7 @@ static void test_split_warmup_target_expansion_policy() {
 				second_single_target[0].target_port,
 		"PolarDB warmup expansion: repeated single-target requests rotate reader selection");
 
-	ok(PgHGM->servers_add(make_pgsql_servers_result(
+	ok(unit_servers_add(PgHGM, make_pgsql_servers_result(
 			writer_hg_no_rfq, "polardb-warmup-no-rfq-writer", 24662,
 			reader_hg_no_rfq, "polardb-warmup-no-rfq-reader", 24762)) == 0,
 		"PolarDB warmup RFQ profile: writer and reader staged for commit");
