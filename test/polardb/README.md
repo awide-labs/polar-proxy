@@ -370,6 +370,22 @@ SSL state changes the advertised-client HBA result. The
 client-sourced identity, suppression for proxy-sourced identity, and the
 V15/LEGACY/plaintext distinctions.
 
+### `scram_verifier_tap.sh`
+
+A login test for SCRAM-SHA-256 verifiers in `pgsql_users.password`. It
+creates a throwaway role and database, puts the role's `rolpassword` into
+`pgsql_users`, and puts `scram-sha-256` lines for them first in
+`pg_hba.conf` of the primary and the replicas. It checks that:
+
+- a client logs in with the password, and the proxy logs in to the writer
+  and the replicas without it;
+- transaction-split warmup logs in to the replica, and a later split read
+  uses that connection;
+- a wrong password, the verifier itself, an unknown user, and an MD5 hash
+  while `pgsql-authentication_method` requires SCRAM all fail with the same
+  `Access denied` error;
+- the password reaches no file in the ProxySQL data directory.
+
 ## 7. Unit And Coverage Targets
 
 The PolarDB unit tests live under `test/polardb/test-unit/`. The
