@@ -576,6 +576,10 @@ void PgSQL_PolarDB_ReaderPool::split_warmup_thread_run() {
 		refresh_thread_variables();
 		warm_split_pools();
 	}
+	if (pgsql_thread___polardb_proxy_identity_host) {
+		free(pgsql_thread___polardb_proxy_identity_host);
+		pgsql_thread___polardb_proxy_identity_host = NULL;
+	}
 }
 
 /**
