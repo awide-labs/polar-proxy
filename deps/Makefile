@@ -409,8 +409,9 @@ POLARDB_POSTGRESQL_CONFIGURE_ENV := LDFLAGS="-fuse-ld=lld -Wl,--undefined-versio
 endif
 endif
 
-postgresql/postgresql/src/interfaces/libpq/libpq.a:
-	cd postgresql && rm -rf postgresql-*/ || true
+postgresql/postgresql/src/interfaces/libpq/libpq.a: \
+		postgresql/postgresql-16.10.tar.gz $(wildcard postgresql/*.patch)
+	cd postgresql && rm -rf postgresql-*/ postgres-*/ || true
 	cd postgresql && tar -zxf postgresql-*.tar.gz
 	cd postgresql/postgresql && patch -p0 < ../get_result_from_pgconn.patch
 	cd postgresql/postgresql && patch -p0 < ../handle_row_data.patch
@@ -418,10 +419,11 @@ postgresql/postgresql/src/interfaces/libpq/libpq.a:
 	cd postgresql/postgresql && patch -p0 < ../bind_fmt_text.patch
 	cd postgresql/postgresql && patch -p0 < ../pqsendpipelinesync.patch
 	cd postgresql/postgresql && patch -p0 < ../sslkeylogfile.patch
+	cd postgresql/postgresql && patch -p0 < ../scram_verifier_auth.patch
 # PolarDB proxy support: LSN-only libpq patch (read-your-writes consistency).
-# Applied LAST, after sslkeylogfile, so its baseline is the full upstream-patched
-# tree it was regenerated against. The ifeq guard keeps POLARDB_PROXY=0 builds on
-# vanilla libpq.
+# Applied LAST, after the upstream patches, so its baseline is the full
+# upstream-patched tree. The ifeq guard keeps POLARDB_PROXY=0 builds on vanilla
+# libpq.
 ifeq ($(POLARDB_PROXY),1)
 	cd postgresql/postgresql && patch -p0 < ../polardb_libpq.patch
 endif

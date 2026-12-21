@@ -443,7 +443,9 @@ UNIT_TESTS := smoke_test-t query_cache_unit-t query_processor_unit-t \
 	glovars_unit-t \
 	pgsql_servers_ssl_params_unit-t \
 	connection_unhealthy_unit-t \
-	cluster_sync_unit-t
+	cluster_sync_unit-t \
+	pgsql_reconcile_unit-t \
+	pgsql_conninfo_credentials_unit-t
 
 # Plugin-chassis + mysqlx-plugin unit tests — built only when
 # libproxysql.a was compiled with -DPROXYSQL40 (autodetected higher up
