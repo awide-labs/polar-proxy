@@ -11,6 +11,24 @@ on, and `N` counts Polar Proxy releases on that base, starting from 0.
 
 ## [Unreleased]
 
+### Added
+
+- `pgsql_users.password` can hold the SCRAM-SHA-256 verifier of a user,
+  the value PostgreSQL stores in `pg_authid.rolpassword`, instead of the
+  password. The proxy then authenticates clients and logs in to the
+  servers without knowing the password, so its configuration, admin
+  database and backups no longer contain database passwords. The verifier
+  must be the same as on the servers, and the servers must use
+  `scram-sha-256` authentication for the proxy. An MD5 hash (`md5...`) is
+  accepted as well, but only when `pgsql-authentication_method` allows MD5
+  (XCOM-291)
+
+### Changed
+
+- A client that logs in as an unknown user now gets the same `Access
+  denied` error as one that gives a wrong password, instead of `User not
+  found`, so clients cannot find out which users exist (XCOM-291)
+
 ## [3.0.10.0] - 2026-12-10
 
 ### Added
