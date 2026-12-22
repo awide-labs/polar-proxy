@@ -1914,11 +1914,9 @@ static void test_split_warmup_target_expansion_policy() {
 			writer_hg_no_rfq, "polardb-warmup-no-rfq-writer", 24662,
 			reader_hg_no_rfq, "polardb-warmup-no-rfq-reader", 24762)) == 0,
 		"PolarDB warmup RFQ profile: writer and reader staged for commit");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row_with_protocol(
-			writer_hg_no_rfq, reader_hg_no_rfq, "off"),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row_with_protocol(
+			writer_hg_no_rfq, reader_hg_no_rfq, "off")),
 		"PolarDB warmup RFQ profile: topology commit succeeds");
 
 	std::vector<PgSQL_SplitWarmupRequest> no_rfq_targets;

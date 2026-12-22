@@ -477,10 +477,8 @@ static void test_two_reader_unequal_weights_keep_global_sequence() {
 			"polardb-weighted-reader-b", 22394,
 			100, 1)) == 0,
 		"PolarDB weighted selection: unequal reader weights are staged");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB weighted selection: unequal reader topology commits");
 
 	auto snapshot = PgHGM->get_polardb_server_list_snapshot();
@@ -574,10 +572,8 @@ static void test_unusable_third_keeps_multi_reader_policy() {
 	servers->add_row(unusable_row);
 	ok(unit_servers_add(PgHGM, servers) == 0,
 		"PolarDB reader parity: two usable readers and one unusable reader are staged");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB reader parity: three-reader topology commits");
 
 	auto snapshot = PgHGM->get_polardb_server_list_snapshot();
@@ -777,10 +773,8 @@ static void test_multi_reader_selection_samples_two_servers() {
 	servers->add_row(reader_row);
 	ok(unit_servers_add(PgHGM, servers) == 0,
 		"PolarDB multi-reader selection: writer and three readers staged for commit");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB multi-reader selection: topology commit succeeds");
 
 	auto snapshot = PgHGM->get_polardb_server_list_snapshot();
