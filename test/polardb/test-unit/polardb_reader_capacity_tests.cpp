@@ -802,10 +802,8 @@ static void test_reader_capacity_group_confirmation() {
 			/*reader_max_connections1=*/1,
 			/*reader_max_connections2=*/1)) == 0,
 		"PolarDB capacity scope: writer and bounded readers are staged");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB capacity scope: bounded reader topology commits");
 
 	auto snapshot = PgHGM->get_polardb_server_list_snapshot();
@@ -955,10 +953,8 @@ static void test_writer_capacity_admission_shape() {
 			reader_hg, "polardb-writer-capacity-reader", 25121,
 			/*writer_max_connections=*/1)) == 0,
 		"PolarDB writer capacity: bounded writer and reader are staged");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB writer capacity: bounded topology commits");
 	PgSQL_SrvC* writer = find_pgsql_server(
 		PgHGM->MyHGC_lookup(writer_hg),

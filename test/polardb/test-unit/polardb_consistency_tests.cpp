@@ -2344,11 +2344,9 @@ static void test_extended_wait_routes_only_execute_to_reader() {
 			writer_hg, "polardb-v15-wait-writer", 26432,
 			reader_hg, "polardb-v15-wait-reader", 26433)) == 0,
 		"PolarDB v15_wait route: writer and reader staged for commit");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row_with_protocol(
-			writer_hg, reader_hg, "v15_wait"),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row_with_protocol(
+			writer_hg, reader_hg, "v15_wait")),
 		"PolarDB v15_wait route: topology commit succeeds");
 
 	const auto writer_cfg = PgHGM->get_polardb_hg_config(writer_hg);
@@ -2508,11 +2506,9 @@ static void test_extended_wait_routes_only_execute_to_reader() {
 			v15_writer_hg, "polardb-v15-writer", 26434,
 			v15_reader_hg, "polardb-v15-reader", 26435)) == 0,
 		"PolarDB v15 route: writer and reader staged for commit");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row_with_protocol(
-			v15_writer_hg, v15_reader_hg, "v15"),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row_with_protocol(
+			v15_writer_hg, v15_reader_hg, "v15")),
 		"PolarDB v15 route: topology commit succeeds");
 	const auto v15_writer_cfg = PgHGM->get_polardb_hg_config(v15_writer_hg);
 	sess.polardb_session_consistency.writer_scope = PolarDB_WriterScope{

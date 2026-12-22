@@ -48,6 +48,10 @@ SQLite3_result* make_pgsql_servers_result(
 // servers_add() only reads the resultset; free it after the call.
 int unit_servers_add(
 	PgSQL_HostGroups_Manager* hgm, SQLite3_result* result);
+// HGM only borrows the replication-hostgroups resultset until commit(); the
+// caller keeps ownership and releases it afterwards, like ProxySQL_Admin.
+bool unit_commit_replication_hostgroups(
+	PgSQL_HostGroups_Manager* hgm, SQLite3_result* result);
 SQLite3_result* make_pgsql_servers_result_two_readers(
 	int writer_hg, const char* writer_addr, int writer_port,
 	int reader_hg,

@@ -62,6 +62,15 @@ int unit_servers_add(
 	return rc;
 }
 
+bool unit_commit_replication_hostgroups(
+		PgSQL_HostGroups_Manager* hgm, SQLite3_result* result) {
+	hgm->save_incoming_pgsql_table(
+		result, "pgsql_replication_hostgroups");
+	const bool committed = hgm->commit({}, {}, false, false);
+	delete result;
+	return committed;
+}
+
 SQLite3_result* make_pgsql_servers_result(
 		int writer_hg, const char* writer_addr, int writer_port,
 		int reader_hg, const char* reader_addr, int reader_port,
@@ -296,10 +305,8 @@ void stage_polardb_topology(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_addr, reader_port)) == 0,
 		"%s: writer and reader staged for commit", label);
-	hgm->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(hgm->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		hgm, make_polardb_replication_row(writer_hg, reader_hg)),
 		"%s: topology commit succeeds", label);
 }
 
@@ -311,11 +318,9 @@ void stage_polardb_topology_with_txn_split(
 			writer_hg, writer_addr, writer_port,
 			reader_hg, reader_addr, reader_port)) == 0,
 		"%s: writer and reader staged for commit", label);
-	hgm->save_incoming_pgsql_table(
-		make_polardb_replication_row_with_protocol(
-			writer_hg, reader_hg, "v15", "1"),
-		"pgsql_replication_hostgroups");
-	ok(hgm->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		hgm, make_polardb_replication_row_with_protocol(
+			writer_hg, reader_hg, "v15", "1")),
 		"%s: topology commit succeeds", label);
 }
 
@@ -332,10 +337,8 @@ void stage_polardb_topology_two_readers(
 			second_reader_addr, second_reader_port,
 			first_reader_weight, second_reader_weight)) == 0,
 		"%s: writer and two readers staged for commit", label);
-	hgm->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(hgm->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		hgm, make_polardb_replication_row(writer_hg, reader_hg)),
 		"%s: two-reader topology commit succeeds", label);
 }
 
@@ -544,10 +547,8 @@ void stage_polardb_topology_many_readers(
 			reader_hg, reader_prefix, reader_count, reader_base_port,
 			reader_weight)) == 0,
 		"%s: writer and readers staged for commit", label);
-	hgm->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(hgm->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		hgm, make_polardb_replication_row(writer_hg, reader_hg)),
 		"%s: topology commit succeeds", label);
 }
 

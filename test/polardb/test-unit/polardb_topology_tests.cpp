@@ -849,10 +849,8 @@ static void test_replica_requirement_rejects_unknown_writer() {
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			reader_hg, reader_addr, reader_port)) == 0,
 		"PolarDB replica requirement: reader-only server table is staged");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB replica requirement: unavailable writer is committed");
 	ok(!PgHGM->polardb_reader_server_can_serve_request(
 			reader_hg, reader, replica_only, no_wait),
@@ -1008,18 +1006,14 @@ static void test_server_list_snapshot_survives_topology_purge() {
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-snapshot-writer", 17432)) == 0,
 		"PolarDB server-list snapshot: writer-only table staged for removal");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB server-list snapshot: missing reader marked offline");
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-snapshot-writer", 17432)) == 0,
 		"PolarDB server-list snapshot: writer-only table staged for purge");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	ok(PgHGM->commit({}, {}, false, false),
+	ok(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)),
 		"PolarDB server-list snapshot: offline reader purged");
 
 	auto after = PgHGM->get_polardb_server_list_snapshot();
@@ -1076,18 +1070,14 @@ static void test_selected_server_survives_concurrent_purge() {
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-lifetime-writer", 22372)) == 0,
 		"PolarDB selected-server lifetime: writer-only table staged for removal");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	assert(PgHGM->commit({}, {}, false, false));
+	assert(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)));
 	(void)PgHGM->get_polardb_server_list_snapshot();
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-lifetime-writer", 22372)) == 0,
 		"PolarDB selected-server lifetime: writer-only table staged for purge");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	assert(PgHGM->commit({}, {}, false, false));
+	assert(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)));
 	ok(selected.conn->parent == reader && reader->address &&
 			strcmp(reader->address, "polardb-lifetime-reader") == 0,
 		"PolarDB selected-server lifetime: retired server remains valid until return");
@@ -1148,18 +1138,14 @@ static void test_idle_ping_connection_survives_topology_purge() {
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-ping-lifetime-writer", 22376)) == 0,
 		"PolarDB idle-ping lifetime: writer-only table staged for removal");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	assert(PgHGM->commit({}, {}, false, false));
+	assert(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)));
 	(void)PgHGM->get_polardb_server_list_snapshot();
 	ok(unit_servers_add(PgHGM, make_pgsql_servers_result_single(
 			writer_hg, "polardb-ping-lifetime-writer", 22376)) == 0,
 		"PolarDB idle-ping lifetime: writer-only table staged for purge");
-	PgHGM->save_incoming_pgsql_table(
-		make_polardb_replication_row(writer_hg, reader_hg),
-		"pgsql_replication_hostgroups");
-	assert(PgHGM->commit({}, {}, false, false));
+	assert(unit_commit_replication_hostgroups(
+		PgHGM, make_polardb_replication_row(writer_hg, reader_hg)));
 	ok(conn->parent == reader && reader->address &&
 			strcmp(reader->address, "polardb-ping-lifetime-reader") == 0,
 		"PolarDB idle-ping lifetime: retired server remains valid until ping connection destruction");
