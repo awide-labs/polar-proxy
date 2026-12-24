@@ -27,6 +27,10 @@ PROXYSQL_START_LOG="${PROXYSQL_DATA_DIR}.start.log"
 PROXYSQL_PGSSLMODE="${PROXYSQL_PGSSLMODE:-$PGSSLMODE}"
 DIRECT_PGSSLMODE="${DIRECT_PGSSLMODE:-$PGSSLMODE}"
 TEST_TABLE="${TEST_TABLE:-$(polardb_test_identifier polardb_global_lsn_consistency_tap)}"
+# Keep WAL pulses off the table the split cases probe. A probe SELECT can prune
+# pulse-created dead tuples and write WAL with the probe xid, which makes
+# PolarDB report the transaction WAL-pending again.
+WAL_PULSE_TABLE="${TEST_TABLE}_wal"
 
 WRITER_HG="$POLARDB_WRITER_HG"
 READER_HG="$POLARDB_READER_HG"
@@ -346,7 +350,7 @@ cleanup() {
 		admin_sql "LOAD PGSQL VARIABLES TO RUNTIME;" >/dev/null 2>&1 || true
 	fi
 	if [ -n "${PRIMARY_HOST:-}" ] && [ -n "${PRIMARY_PORT:-}" ]; then
-		direct_sql "$PRIMARY_HOST" "$PRIMARY_PORT" "DROP TABLE IF EXISTS $TEST_TABLE;" >/dev/null 2>&1 || true
+		direct_sql "$PRIMARY_HOST" "$PRIMARY_PORT" "DROP TABLE IF EXISTS $TEST_TABLE; DROP TABLE IF EXISTS $WAL_PULSE_TABLE;" >/dev/null 2>&1 || true
 	fi
 	stop_proxy
 }
@@ -676,7 +680,7 @@ case_global_lsn_rejects_stale_timeout_action() {
 	degraded_before=$(counter PolarDB_RFQ_Best_Effort_Degraded_Routes)
 	snapshot_global_counters timeout_before_snap
 
-	tap_start_wal_pulse "$PRIMARY_HOST" "$PRIMARY_PORT" "$TEST_TABLE" 0
+	tap_start_wal_pulse "$PRIMARY_HOST" "$PRIMARY_PORT" "$WAL_PULSE_TABLE" 0
 	out=$(
 		proxy_script 2>&1 <<SQL
 INSERT INTO $TEST_TABLE VALUES (4, '$marker') ON CONFLICT (id) DO UPDATE SET data='$marker';
@@ -735,7 +739,7 @@ case_global_lsn_transaction_split_uses_replica() {
 	# A transaction write can initially report WAL pending. The small external
 	# WAL pulse lets the backend clear that marker before the later SELECTs assert
 	# split routing; without it this test can validate only writer routing.
-	tap_start_wal_pulse "$PRIMARY_HOST" "$PRIMARY_PORT" "$TEST_TABLE" 200
+	tap_start_wal_pulse "$PRIMARY_HOST" "$PRIMARY_PORT" "$WAL_PULSE_TABLE" 200
 	sleep 0.3
 	out=$(
 		proxy_script 2>&1 <<SQL
@@ -857,7 +861,7 @@ case_non_read_committed_transaction_stays_primary() {
 	snapshot_split_counters rc_split_before
 	# Session defaults use SET SESSION CHARACTERISTICS. SET TRANSACTION and
 	# SET SESSION TRANSACTION both apply only to the current transaction.
-	tap_start_wal_pulse "$PRIMARY_HOST" "$PRIMARY_PORT" "$TEST_TABLE" 200
+	tap_start_wal_pulse "$PRIMARY_HOST" "$PRIMARY_PORT" "$WAL_PULSE_TABLE" 200
 	out=$(
 		global_lsn_transaction_read_script \
 			"BEGIN;" \
@@ -1016,7 +1020,7 @@ else
 	exit 1
 fi
 
-if direct_sql "$PRIMARY_HOST" "$PRIMARY_PORT" "DROP TABLE IF EXISTS $TEST_TABLE; CREATE TABLE $TEST_TABLE(id int PRIMARY KEY, data text);" >/dev/null 2>&1; then
+if direct_sql "$PRIMARY_HOST" "$PRIMARY_PORT" "DROP TABLE IF EXISTS $TEST_TABLE; CREATE TABLE $TEST_TABLE(id int PRIMARY KEY, data text); DROP TABLE IF EXISTS $WAL_PULSE_TABLE; CREATE TABLE $WAL_PULSE_TABLE(id int PRIMARY KEY, data text);" >/dev/null 2>&1; then
 	ok 0 "create test table on writer"
 else
 	ok 1 "create test table on writer"

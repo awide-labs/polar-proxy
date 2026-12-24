@@ -591,12 +591,23 @@ disable_replay_lag() {
 start_wal_generator() {
 	local delay_sec="${1:-0}"
 	local max_iters="${2:-0}" # 0 = run forever
-	log_info "Starting WAL generator (delay=${delay_sec}s, max_iters=${max_iters})..."
+	local wal_table="${3:-$TEST_TABLE}"
+
+	# Keep the generator's writes away from tables whose pages the test
+	# transaction reads. Otherwise a probe SELECT can prune generator-created
+	# dead tuples and write WAL with the probe's own xid, which makes PolarDB
+	# report the transaction WAL-pending again.
+	if ! polardb_primary_sql "CREATE TABLE IF NOT EXISTS $wal_table(id int PRIMARY KEY, data text);" >/dev/null 2>&1; then
+		log_error "Cannot create WAL generator table: $wal_table"
+		return 1
+	fi
+
+	log_info "Starting WAL generator (table=${wal_table}, delay=${delay_sec}s, max_iters=${max_iters})..."
 	(
 		[ "$delay_sec" != "0" ] && sleep "$delay_sec"
 		local i=0
 		while true; do
-			polardb_primary_sql "INSERT INTO $TEST_TABLE SELECT 0, repeat('x', 200) ON CONFLICT (id) DO UPDATE SET data=repeat('x',200);" >/dev/null 2>&1
+			polardb_primary_sql "INSERT INTO $wal_table SELECT 0, repeat('x', 200) ON CONFLICT (id) DO UPDATE SET data=repeat('x',200);" >/dev/null 2>&1
 			i=$((i + 1))
 			if [ "$max_iters" -gt 0 ] && [ "$i" -ge "$max_iters" ]; then
 				break
@@ -1857,6 +1868,7 @@ run_consistency_test() {
 	local timeout_ms=$([[ "$outcome" = "failure" ]] && echo 100 || echo 1000)
 	local test_id="${TEST_ID:-$CASE_NUM}"
 	local global_wait_timeout_ms="${POLARDB_GLOBAL_WAIT_TIMEOUT_MS:-}"
+	local wal_table="${TEST_TABLE}_wal"
 
 	# Build case identifier for log file
 	local case_id="case${CASE_NUM}"
@@ -2379,7 +2391,7 @@ EOSQL
 			# No-background-WAL behavior is covered by the direct 'w' marker
 			# probe and by bench5 with BENCH5_WAL_GENERATOR=0.
 			if [ "$outcome" = "failure" ]; then
-				start_wal_generator 0.01 1000
+				start_wal_generator 0.01 1000 "$wal_table"
 			elif [ "${POLARDB_SPLIT_SUCCESS_WAL_GENERATOR:-1}" = "1" ]; then
 				if [ "${SPLIT_VARIANT:-basic}" = "lazy" ] ||
 					[ "${SPLIT_VARIANT:-basic}" = "lazy_disabled" ] ||
@@ -2394,9 +2406,9 @@ EOSQL
 					# and warm transactions. Keep the bounded pulse alive across
 					# that window so this test exercises warmup reuse, not only
 					# the backend WAL-pending back-pressure path.
-					start_wal_generator 0.01 500
+					start_wal_generator 0.01 500 "$wal_table"
 				else
-					start_wal_generator 0 200
+					start_wal_generator 0 200 "$wal_table"
 				fi
 				sleep 0.3
 			fi
@@ -2474,7 +2486,7 @@ EOSQL
 				# For failure scenarios, keep WAL moving so the replica stays behind
 				# long enough for the wait to hit timeout and emit WARNING/ERROR.
 				if [ "$outcome" = "failure" ]; then
-					start_wal_generator 0.01 1000
+					start_wal_generator 0.01 1000 "$wal_table"
 				fi
 
 				t0=$(date +%s%3N)

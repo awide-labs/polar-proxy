@@ -138,7 +138,7 @@ run_split_loss_deadline_case() {
 	warmup_created_before=$(policy_counter "PolarDB_Split_Warmup_Created")
 	warmup_already_before=$(policy_counter "PolarDB_Split_Warmup_Already_Warm")
 	txn_became_before=$(policy_counter "PolarDB_Txn_Became_Splittable")
-	start_wal_generator 0.01 1000
+	start_wal_generator 0.01 1000 "$WAL_GENERATOR_TABLE"
 	out=$(run_split_failure_sql "$row_id" 0 death \
 		"$warmup_created_before" "$warmup_already_before" \
 		"$txn_became_before" "-" "$deadline_fault" "-" \
