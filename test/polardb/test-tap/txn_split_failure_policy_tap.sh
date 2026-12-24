@@ -34,6 +34,7 @@ WRITER_HG="$POLARDB_WRITER_HG"
 READER_HG="$POLARDB_READER_HG"
 SELECT_RULE_ID="$POLARDB_SELECT_RULE_ID"
 TEST_TABLE="${TEST_TABLE:-$(polardb_test_identifier consistency_test)}"
+WAL_GENERATOR_TABLE="${TEST_TABLE}_wal"
 LOGGING_STARTED=0
 PROXYSQL_STARTED=0
 OFFLINE_READER_HOST=""
@@ -388,7 +389,7 @@ run_replica_fallback_error_prepare_decline_case() {
 	warmup_already_before=$(policy_counter "PolarDB_Split_Warmup_Already_Warm")
 	txn_became_before=$(policy_counter "PolarDB_Txn_Became_Splittable")
 
-	start_wal_generator 0.01 1000
+	start_wal_generator 0.01 1000 "$WAL_GENERATOR_TABLE"
 	out=$(run_split_failure_sql "$row_id" 0 "-" \
 		"$warmup_created_before" "$warmup_already_before" \
 		"$txn_became_before" reader_busy 2>&1)
@@ -539,7 +540,7 @@ run_policy_case() {
 	warmup_already_before=$(policy_counter "PolarDB_Split_Warmup_Already_Warm")
 	txn_became_before=$(policy_counter "PolarDB_Txn_Became_Splittable")
 
-	start_wal_generator 0.01 1000
+	start_wal_generator 0.01 1000 "$WAL_GENERATOR_TABLE"
 	out=$(run_split_failure_sql "$row_id" "$include_manual_probe" "$fault" \
 		"$warmup_created_before" "$warmup_already_before" \
 		"$txn_became_before" "$reader_acquire_fault" 2>&1)
@@ -702,7 +703,7 @@ run_session_lsn_timeout_policy_case() {
 	trace_forward_before=$(policy_trace_count "PolarDB FAILURE: policy action=error")
 	trace_term_before=$(policy_trace_count "PolarDB FAILURE: terminating session after reader failure")
 
-	start_wal_generator 0.01 1000
+	start_wal_generator 0.01 1000 "$WAL_GENERATOR_TABLE"
 	out=$(proxy_script "INSERT INTO $TEST_TABLE VALUES ($row_id, 'regular_wait') ON CONFLICT (id) DO UPDATE SET data='regular_wait';
 \\! sleep 0.5
 SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $row_id;" 2>&1)
@@ -796,7 +797,7 @@ run_session_lsn_warning_skips_failure_policy() {
 	term_before=$(policy_counter "PolarDB_Reader_Terminations")
 	split_forward_before=$(policy_counter "PolarDB_Split_Reads_Forwarded")
 
-	start_wal_generator 0.01 1000
+	start_wal_generator 0.01 1000 "$WAL_GENERATOR_TABLE"
 	out=$(proxy_script "INSERT INTO $TEST_TABLE VALUES ($row_id, 'regular_wait_best_effort') ON CONFLICT (id) DO UPDATE SET data='regular_wait_best_effort';
 \\! sleep 0.5
 SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $row_id;" 2>&1)
