@@ -8,10 +8,13 @@ ENV IMAGE_VERSION="$DOCKERFILE_VERSION"
 ARG DEBIAN_FRONTEND=noninteractive
 
 # Install eatmydata first so it can wrap the rest of this RUN.
-# apt-mirrors points apt at the fastest of several Ubuntu mirrors, which it
-# then downloads from at once; archive.ubuntu.com alone is too slow here.
-COPY docker/utils/apt-mirrors.sh /usr/local/sbin/apt-mirrors
-RUN apt-mirrors \
+# docker/utils/apt-mirrors.sh is optional: a fork whose runners are far from
+# archive.ubuntu.com ships it to point apt at faster mirrors. Without it,
+# apt uses the stock sources. A COPY of a missing file fails the build, so
+# docker/ is mounted instead; only docker/, so that a change to the other
+# .ci/ scripts keeps this layer cached.
+RUN --mount=type=bind,source=docker,target=/mnt/ci-docker \
+    if [ -x /mnt/ci-docker/utils/apt-mirrors.sh ]; then /mnt/ci-docker/utils/apt-mirrors.sh; fi \
     && apt-get update -qq \
     && apt-get install -y -qq --no-install-recommends eatmydata \
     && eatmydata apt-get install -y -qq --no-install-recommends \
