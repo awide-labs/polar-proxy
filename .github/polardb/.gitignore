@@ -1,0 +1,7 @@
+# The build tree and the collected logs of the PolarDB CI pipeline.
+#
+# The scripts keep the PolarDB build tree, the ccache directory and the
+# cluster data under build/, and the collected logs under ci-logs/. None
+# of it belongs in version control.
+build/
+ci-logs/

@@ -1,0 +1,125 @@
+# PolarDB test CI.
+#
+# Builds PolarDB from the public awide-labs/polar repository, creates a
+# primary/replica cluster, builds ProxySQL with the PolarDB extension and
+# runs the PolarDB test suite (test-c helpers, every TAP script, unit tests).
+#
+# The job is self-contained on purpose: it builds its own container image and
+# does not depend on a prebuilt image in the upstream registry, so it also
+# runs on pull requests opened from a fork, where the workflow has no
+# permission to push to GHCR. It does not use workflow_run either, for the
+# same reason: workflow_run is not triggered by pull requests from forks.
+#
+# Triggers:
+#   pull_request       every PR against v3.0
+#   push               every push to v3.0
+#   workflow_dispatch   manual runs
+
+name: PolarDB Tests
+
+on:
+  pull_request:
+    branches:
+      - v3.0
+  push:
+    branches:
+      - v3.0
+  workflow_dispatch:
+
+# A new push to the same branch cancels the previous run: the PolarDB build
+# is expensive and an outdated run has no value.
+concurrency:
+  group: polardb-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  polardb-tests:
+    name: PolarDB test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    env:
+      # The upstream workflow conventions require this image.
+      PROXYSQL_CI_DOCKER_IMAGE: ubuntu:26.04
+      CI_JOBS: 4
+      CI_POLAR_REPO: https://github.com/awide-labs/polar.git
+      CI_POLAR_BRANCH: POLARDB_17_STABLE
+      CI_PRIMARY_PORT: "15432"
+      CI_REPLICA_PORT_1: "15433"
+      CI_REPLICA_PORT_2: "15434"
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          # The vendored PostgreSQL tarball and the PolarDB patches are
+          # tracked in git, so a shallow checkout is enough. The submodules
+          # are not needed: the optional sysbench RFQ tool is not part of
+          # this job.
+          fetch-depth: 1
+
+      - name: Build the CI container image
+        run: |
+          docker build \
+            --file .github/polardb/docker/ubuntu-26.04 \
+            --tag polar-proxy-ci:ubuntu-26.04 \
+            .
+
+      - name: Restore the build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            .github/polardb/build/ccache
+            .github/polardb/build/polar-prefix
+          # The key has to be stable across runs, otherwise every run saves
+          # a new entry and no run ever restores one. The branch and the
+          # workflow file make up the key, and the restore keys let a run
+          # pick up the most recent cache of the same branch.
+          key: polardb-build-${{ github.ref_name }}-${{ hashFiles('.github/polardb/*.sh', '.github/polardb/docker/ubuntu-26.04') }}
+          restore-keys: |
+            polardb-build-${{ github.ref_name }}-
+            polardb-build-
+
+      - name: Run the PolarDB CI pipeline
+        run: |
+          docker run \
+            --rm \
+            --volume "$PWD:/workspace/polar-proxy" \
+            --workdir /workspace/polar-proxy \
+            --env CI_USER=ci \
+            --env CI_GROUP=ci \
+            --env CI_WORKSPACE=/workspace/polar-proxy \
+            --env CI_JOBS="${CI_JOBS}" \
+            --env CI_POLAR_REPO="${CI_POLAR_REPO}" \
+            --env CI_POLAR_BRANCH="${CI_POLAR_BRANCH}" \
+            --env CI_PRIMARY_PORT="${CI_PRIMARY_PORT}" \
+            --env CI_REPLICA_PORT_1="${CI_REPLICA_PORT_1}" \
+            --env CI_REPLICA_PORT_2="${CI_REPLICA_PORT_2}" \
+            --env GITHUB_SHA="${GITHUB_SHA}" \
+            --env GITHUB_REF_NAME="${GITHUB_REF_NAME}" \
+            polar-proxy-ci:ubuntu-26.04 \
+            bash .github/polardb/run_ci.sh
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polardb-ci-logs-${{ github.run_id }}
+          path: .github/polardb/ci-logs/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Summarize the test result
+        if: always()
+        run: |
+          if [ -f .github/polardb/ci-logs/summary.txt ]; then
+            echo "### PolarDB test summary" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat .github/polardb/ci-logs/summary.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No summary.txt was produced; the job failed before the test phase." >> "$GITHUB_STEP_SUMMARY"
+          fi
