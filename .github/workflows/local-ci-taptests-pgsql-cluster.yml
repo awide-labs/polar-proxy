@@ -1,0 +1,348 @@
+name: CI-taptests-pgsql-cluster
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      trigger:
+        type: string
+
+      consumer_id:
+        type: string
+        default: run
+      control_ref:
+        type: string
+        default: GH-Actions
+      producer_run_id:
+        type: string
+        default: ''
+      producer_attempt:
+        type: string
+        default: ''
+env:
+  SHA: ${{ inputs.trigger && fromJson(inputs.trigger).event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  tier-context:
+    uses: ./.github/workflows/local-ci-tier-context.yml
+    with:
+      trigger: ${{ inputs.trigger }}
+      consumer_id: ${{ inputs.consumer_id }}
+      control_ref: ${{ inputs.control_ref }}
+      producer_run_id: ${{ inputs.producer_run_id }}
+      producer_attempt: ${{ inputs.producer_attempt }}
+      consumer_file: ci-taptests-pgsql-cluster.yml
+      consumer_inputs: ${{ toJson(inputs) }}
+      pick_runner: true
+      runner_eligible: ${{ !!((contains(fromJson('["renecannao","rahim-kanji"]'), github.actor) || (inputs.trigger && contains(fromJson('["renecannao","rahim-kanji"]'), fromJson(inputs.trigger).event.workflow_run.actor.login))) && vars.SELFHOSTED_WORKFLOWS && contains(fromJson(vars.SELFHOSTED_WORKFLOWS), github.workflow)) }}
+    secrets: inherit
+  tests:
+    needs:
+    - tier-context
+    runs-on: ${{ fromJson(needs.tier-context.outputs.runson) }}
+    # Reserve failure evidence after bounded setup, tests, cleanup, and runner shutdown.
+    timeout-minutes: 230
+    permissions: write-all
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.tier-context.outputs.matrices)['tests'] || fromJson('[{}]') }}
+    env:
+      TESTDIST: ${{ matrix.testdist }}
+      MATRIX: '(pgsql-cluster)'
+
+      SHA: ${{ needs.tier-context.outputs.sha }}
+      CI_BINDING: ${{ needs.tier-context.outputs.binding }}
+      CI_LEG: ${{ toJson(matrix) }}
+      TIER: ${{ matrix.tier }}
+      COVERAGE: ${{ matrix.coverage && '1' || '0' }}
+    steps:
+
+    - name: Checkout CI control
+      timeout-minutes: 5
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: sysown/proxysql
+        ref: ${{ needs.tier-context.outputs.control_sha }}
+        path: ci-control
+        persist-credentials: false
+        sparse-checkout: .github
+    - name: Mint read-only artifact token
+      # Callers fall back to GITHUB_TOKEN when this step fails or is skipped.
+      id: ci-read-token
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: ./ci-control/.github/actions/ci-read-token
+      with:
+        app-id: ${{ secrets.CI_APP_ID }}
+        private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+    - name: Install infrastructure diagnostic hook
+      timeout-minutes: 1
+      uses: ./ci-control/.github/actions/infrastructure-diagnostics
+      with:
+        phase: setup
+
+    - name: Start selected product test check
+      timeout-minutes: 30
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GITHUB_JSON: ${{ toJson(github) }}
+        CI_READ_TOKEN: ${{ steps.ci-read-token.outputs.token }}
+        CHECK_KEY: ${{ matrix.check_key }}
+        CHECK_STATUS: in_progress
+      run: |
+        python3 ci-control/.github/scripts/ci_tier_runtime.py result
+    - name: Checkout repository
+      timeout-minutes: 5
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: ${{ github.repository }}
+        ref: ${{ env.SHA }}
+        path: 'proxysql'
+        # Source trees are required so Codecov can resolve repo-root LCOV SF: paths.
+        sparse-checkout: |
+          include
+          lib
+          plugins
+          src
+          test/infra
+          test/tap
+          test/scripts
+
+    - name: Restore selected product handoff
+      timeout-minutes: 30
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GITHUB_JSON: ${{ toJson(github) }}
+        CI_READ_TOKEN: ${{ steps.ci-read-token.outputs.token }}
+      run: |
+        python3 ci-control/.github/scripts/ci_tier_runtime.py restore
+    - name: Verify binary
+      timeout-minutes: 1
+      run: |
+        chmod +x proxysql/src/proxysql
+        file proxysql/src/proxysql
+
+    - name: Pull the CI base image
+      timeout-minutes: 15
+      # CI-push-ci-base-image.yml publishes this image from this repository,
+      # so the group does not rebuild the Dockerfile on every run. The
+      # package is public, and the tag carries the commit that built it,
+      # so the image stays pinned to the tree under test.
+      #
+      # The upstream workflow pulls a private package under the
+      # upstream namespace, which this fork cannot read; that pull
+      # fails with "denied" and the group never reaches the test cases.
+      env:
+        CI_BASE_IMAGE: ghcr.io/awide-labs/polar-proxy-ci-base
+        CI_BASE_TAG: ${{ env.SHA }}
+      run: |
+        set -euo pipefail
+        tag="${CI_BASE_TAG:0:7}"
+        echo ">>> pulling ${CI_BASE_IMAGE}:${tag}"
+        if ! docker pull "${CI_BASE_IMAGE}:${tag}"; then
+          echo ">>> ${CI_BASE_IMAGE}:${tag} unavailable, falling back to :latest"
+          docker pull "${CI_BASE_IMAGE}:latest"
+          tag="latest"
+        fi
+        docker tag "${CI_BASE_IMAGE}:${tag}" proxysql-ci-base:latest
+
+    - name: Start infrastructure
+      timeout-minutes: 20
+      run: |
+        cd proxysql
+        export INFRA_ID="ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}"
+        export TAP_GROUP="legacy-g5"
+        export TEST_PY_TAP_INCL="test_cluster_sync_pgsql-t"
+        export PROXYSQL_CLUSTER_NODES=2
+        test/infra/control/ensure-infras.bash
+
+    - name: Run test_cluster_sync_pgsql-t
+      timeout-minutes: 90
+      run: |
+        cd proxysql
+        export INFRA_ID="ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}"
+        export TAP_GROUP="legacy-g5"
+        export TEST_PY_TAP_INCL="test_cluster_sync_pgsql-t"
+        export PROXYSQL_CLUSTER_NODES=2
+        export COVERAGE="${COVERAGE}"
+        test/infra/control/run-tests-isolated.bash
+
+    - name: Save infrastructure diagnostics
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      timeout-minutes: 3
+      uses: ./ci-control/.github/actions/infrastructure-diagnostics
+      with:
+        phase: capture
+        artifact-key: ${{ matrix.check_key || strategy.job-index }}
+        infra-id: ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}
+
+    - name: Cleanup
+      timeout-minutes: 2
+      if: always()
+      run: |
+        set +e
+        if [ ! -d proxysql ]; then
+          echo "proxysql checkout not present; skipping cleanup."
+          exit 0
+        fi
+        cd proxysql
+        export INFRA_ID="ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}"
+        export TAP_GROUP="legacy-g5"
+        docker logs proxysql.ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }} 2>&1 | tail -50 || true
+        test/infra/control/stop-proxysql-isolated.bash || true
+        test/infra/control/destroy-infras.bash || true
+
+    - name: Upload infrastructure diagnostics
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: ./ci-control/.github/actions/infrastructure-diagnostics
+      with:
+        phase: upload
+        artifact-key: ${{ matrix.check_key || strategy.job-index }}
+
+    - name: Fix artifact permissions
+      if: ${{ !cancelled() }}
+      run: |
+        sudo chmod -R a+rX proxysql/ci_*_logs/ 2>/dev/null || true
+
+    - name: Archive artifacts logs
+      if: ${{ failure() && !cancelled() }}
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: ${{ github.workflow }}-${{ env.SHA }}-logs-run#${{ github.run_number }}-${{ matrix.check_key }}-attempt${{ github.run_attempt }}
+        path: |
+          proxysql/ci_*_logs/
+
+    - name: Archive coverage report
+      if: ${{ matrix.coverage && (!cancelled()) }}
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: ${{ github.workflow }}-${{ env.SHA }}-coverage-run#${{ github.run_number }}-${{ matrix.check_key }}-attempt${{ github.run_attempt }}
+        path: |
+          proxysql/ci_infra_logs/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}/coverage-report/
+        if-no-files-found: ignore
+
+    - name: Detect coverage file
+      # Replaces hashFiles(): on the self-hosted runners this job can land on,
+      # the workspace persists between runs and ci_infra_logs is left root-owned
+      # by the test containers. hashFiles() walks the tree, hits EACCES and
+      # THROWS ('Fail to hash files under directory ...'), which invalidates the
+      # template and fails the job even when every test passed. A plain readable
+      # check on the exact file cannot throw, and matches the path used by the
+      # upload step below (the old glob was '**', far wider than needed).
+      id: cov
+      if: ${{ matrix.coverage && (!cancelled()) }}
+      run: |
+        if [ -r "proxysql/ci_infra_logs/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}/coverage-report/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}.info" ]; then
+          echo "found=1" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=0" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Report missing coverage file
+      if: ${{ matrix.coverage && (!cancelled() && steps.cov.outputs.found == '0') }}
+      run: |
+        echo "No coverage report was produced; skipping Codecov upload."
+
+    - name: Upload coverage to Codecov
+      id: codecov_1
+      if: ${{ matrix.coverage && (!cancelled() && steps.cov.outputs.found == '1') && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) }}
+      continue-on-error: true
+      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
+      with:
+        codecov_yml_path: ${{ github.workspace }}/proxysql/codecov.yml
+        override_commit: ${{ env.SHA }}
+        files: proxysql/ci_infra_logs/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}/coverage-report/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}.info
+        flags: integration-tests
+        name: tap-pgsql-cluster-sync-coverage
+        use_oidc: true
+        disable_search: true
+        plugins: noop
+        root_dir: proxysql
+        disable_file_fixes: true
+        fail_ci_if_error: true
+        verbose: true
+
+    - name: Wait before Codecov retry 1
+      if: ${{ !cancelled() && steps.codecov_1.outcome == 'failure' }}
+      run: |-
+        sleep 15
+
+
+    - name: Upload coverage to Codecov (retry 1)
+      id: codecov_2
+      if: ${{ matrix.coverage && (!cancelled() && steps.codecov_1.outcome == 'failure') && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) }}
+      continue-on-error: true
+      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
+      with:
+        codecov_yml_path: ${{ github.workspace }}/proxysql/codecov.yml
+        override_commit: ${{ env.SHA }}
+        files: proxysql/ci_infra_logs/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}/coverage-report/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}.info
+        flags: integration-tests
+        name: tap-pgsql-cluster-sync-coverage
+        use_oidc: true
+        disable_search: true
+        plugins: noop
+        root_dir: proxysql
+        disable_file_fixes: true
+        fail_ci_if_error: true
+        verbose: true
+
+    - name: Wait before Codecov retry 2
+      if: ${{ !cancelled() && steps.codecov_2.outcome == 'failure' }}
+      run: |-
+        sleep 45
+
+
+    - name: Upload coverage to Codecov (retry 2)
+      id: codecov_3
+      if: ${{ matrix.coverage && (!cancelled() && steps.codecov_2.outcome == 'failure') && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) }}
+      continue-on-error: true
+      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
+      with:
+        codecov_yml_path: ${{ github.workspace }}/proxysql/codecov.yml
+        override_commit: ${{ env.SHA }}
+        files: proxysql/ci_infra_logs/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}/coverage-report/ci-taptests-pgsql-cluster-${{ matrix.tier }}-${{ github.run_id }}.info
+        flags: integration-tests
+        name: tap-pgsql-cluster-sync-coverage
+        use_oidc: true
+        disable_search: true
+        plugins: noop
+        root_dir: proxysql
+        disable_file_fixes: true
+        fail_ci_if_error: true
+        verbose: true
+
+    - name: Report Codecov upload failure
+      if: ${{ !cancelled() && steps.codecov_3.outcome == 'failure' }}
+      run: |-
+        echo "::warning::Codecov upload failed after 3 attempts; tests were unaffected."
+    - name: Complete selected product test check
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GITHUB_JSON: ${{ toJson(github) }}
+        CI_READ_TOKEN: ${{ steps.ci-read-token.outputs.token }}
+        CHECK_KEY: ${{ matrix.check_key }}
+        CHECK_STATUS: ${{ job.status }}
+      run: |
+        python3 ci-control/.github/scripts/ci_tier_runtime.py result
+      if: ${{ always() }}
+    name: ${{ matrix.check_name }}
+    if: ${{ needs.tier-context.result == 'success' && fromJson(needs.tier-context.outputs.matrices)['tests'][0] != null }}
+  tier-summary:
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+    needs:
+    - tier-context
+    - tests
+    if: ${{ always() && needs.tier-context.result == 'success' }}
+    uses: ./.github/workflows/local-ci-tier-summary.yml
+    with:
+      binding: ${{ needs.tier-context.outputs.binding }}
+      control_ref: ${{ needs.tier-context.outputs.control_sha }}
+    secrets: inherit

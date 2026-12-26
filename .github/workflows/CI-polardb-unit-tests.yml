@@ -1,0 +1,110 @@
+name: CI-polardb-unit-tests
+
+run-name: '${{ github.head_ref || github.ref_name }} ${{ github.workflow }} ${{ github.sha }}'
+
+# Runs the PolarDB-owned unit tests under test/polardb/test-unit/.
+#
+# These tests live outside the shared test/tap/tests/unit registry on
+# purpose, so that the PolarDB suite can grow its own coverage without
+# adding product-specific cases to the upstream suite. No GitHub workflow
+# covered them before, which left the PolarDB-specific code without any
+# CI signal at all.
+#
+# The suite is a set of unit tests: it links libproxysql.a and the
+# third-party static libraries, and it does not need a live PolarDB
+# primary or replica. That is what separates it from the integration
+# tests under test/polardb/test-tap and test/polardb/test-c, which do
+# need a topology and stay out of scope here.
+#
+# The build and the test run happen inside the ubuntu24_dbg_build
+# container, the same isolation contract as CI-unit-tests-asan-coverage
+# and CI-unit-tests-tsan: two parallel runs on a shared runner can never
+# collide on the host filesystem, and there is no toolchain skew between
+# the build environment and the run environment.
+#
+# Local repro, same commands, same flags:
+#
+#   WITHASAN=1 NOJEMALLOC=1 PROXYSQL40=1 make ubuntu24-tap
+#   docker compose run --rm \
+#     -e ASAN_OPTIONS="detect_leaks=0:abort_on_error=1:symbolize=1:print_stacktrace=1:halt_on_error=1" \
+#     --entrypoint bash ubuntu24_dbg_build \
+#     -lc 'cd /opt/proxysql && make -C test/polardb/test-unit check'
+#
+# The workflow triggers on pull requests that touch the code under test
+# and on pushes to v3.0. It deliberately does not join the CI-trigger
+# cascade: the CI-* callers are started from the default branch, so a
+# change on a pull request branch would never reach them.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'test/polardb/**'
+      - 'src/**'
+      - 'include/**'
+      - 'lib/**'
+      - '.github/workflows/CI-polardb-unit-tests.yml'
+  push:
+    branches:
+      - v3.0
+    paths:
+      - 'test/polardb/**'
+      - 'src/**'
+      - 'include/**'
+      - 'lib/**'
+      - '.github/workflows/CI-polardb-unit-tests.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  # detect_leaks=0 because the current unit tests were not written
+  # leak-free; flip to 1 once the known leaks are cleaned up.
+  # abort_on_error=1 makes ASAN produce a non-zero exit on the first
+  # error instead of letting the run continue.
+  ASAN_OPTIONS: 'detect_leaks=0:abort_on_error=1:symbolize=1:print_stacktrace=1:halt_on_error=1'
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      timeout-minutes: 5
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+    - name: Build ProxySQL
+      timeout-minutes: 120
+      env:
+        WITHASAN: 1
+        NOJEMALLOC: 1
+        PROXYSQL40: 1
+      run: |
+        set -euo pipefail
+        make ubuntu24-tap
+
+    - name: Run the PolarDB unit tests
+      timeout-minutes: 60
+      run: |
+        set -euo pipefail
+        docker compose run --rm \
+          -e ASAN_OPTIONS="${ASAN_OPTIONS}" \
+          --entrypoint bash ubuntu24_dbg_build \
+          -lc 'cd /opt/proxysql && make -C test/polardb/test-unit check'
+
+    - name: Archive the test logs
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: polardb-unit-tests-logs-${{ github.run_id }}
+        path: |
+          test/polardb/test-unit/*.log
+          unit-test-logs/
+        retention-days: 7
+        if-no-files-found: ignore

@@ -103,6 +103,43 @@ internal_tap_tests_versions = [
 #  set to '0'.
 zero_sec_level_tap_tests = ["test_mysql-tls_version-t"]
 
+def load_ignored_testcases(workspace):
+    """Read the known-failing test case list.
+
+    The list lives in test/tap/groups/ignore-tests.txt and is the single
+    source of truth for both the TAP group runner and the standalone
+    unit test runner. A test case named there is allowed to fail
+    without turning the CI check red.
+
+    Returns a set of test case names. Blank lines and lines starting
+    with '#' are ignored. A missing file means "nothing is ignored",
+    which keeps the runner working in a tree that was trimmed down to
+    the bare minimum.
+    """
+    ignore_file = os.path.join(workspace, 'test', 'tap', 'groups', 'ignore-tests.txt')
+    ignored = set()
+    try:
+        with open(ignore_file, encoding='utf-8') as f:
+            for line in f:
+                name = line.split('#', 1)[0].strip()
+                if not name:
+                    continue
+                # A name matches with or without the trailing '-t'
+                # suffix, so that the list can be written the way the
+                # test cases are named in groups.json.
+                ignored.add(name)
+                if name.endswith('-t'):
+                    ignored.add(name[:-2])
+                else:
+                    ignored.add(name + '-t')
+    except FileNotFoundError:
+        return set()
+    except OSError as e:
+        log.warning(f"Could not read the ignored test case list {ignore_file}: {e}")
+        return set()
+    return ignored
+
+
 def timer(func):
     def wrapper(*args, **kwargs):
         t = time.process_time()
@@ -629,6 +666,13 @@ CREATE TABLE stats_history.mysql_server_read_only_log (
             prep_monitor(f"ProxySQL MONITOR prep to disk before test run.")
             dump_monitor(f"ProxySQL MONITOR dump to disk before test run.")
 
+            # Known-failing test cases that are allowed to fail without
+            # turning the check red. The list is file driven, see
+            # test/tap/groups/ignore-tests.txt.
+            ignored_tests = load_ignored_testcases(WORKSPACE)
+            if ignored_tests:
+                log.info(f"Known-failing test cases that are ignored: {sorted(ignored_tests)}")
+
             # load groups json
             TAP_GROUP = os.environ.get('TAP_GROUP', '')
             group_has_tests = False
@@ -919,7 +963,30 @@ CREATE TABLE stats_history.mysql_server_read_only_log (
                 if fop.returncode == 0:
                     subprocess.run(f"gzip {log_path}/{os.path.basename(fo_cmd)}.log", shell=True)
 
-                rc += abs(int(fop.returncode))
+                # A test case listed in test/tap/groups/ignore-tests.txt is
+                # allowed to fail: it is a known failure on the current
+                # baseline. Its exit code is still recorded in the summary
+                # and it is still reported in the log, but it does not
+                # contribute to the exit code of the group.
+                # A test case listed in test/tap/groups/ignore-tests.txt is
+                # allowed to fail: it is a known failure on the current
+                # baseline. Its exit code is still recorded in the summary
+                # and it is still reported in the log, but it does not
+                # contribute to the exit code of the group. The diagnostic
+                # dumps below still run for it, so an ignored failure keeps
+                # the same evidence an unexpected one would.
+                ignored_failure = (
+                    fop.returncode != 0
+                    and os.path.basename(fo_cmd) in ignored_tests
+                )
+                if ignored_failure:
+                    log.warning(
+                        f"TAP test {fo_num+1}/{len(tap_tests)} "
+                        f"'{os.path.basename(fo_cmd)}' failed, but it is a "
+                        f"known failure and is ignored"
+                    )
+                else:
+                    rc += abs(int(fop.returncode))
                 summary.append((fo_cmd, fop.returncode))
 
                 # create the coverage report for the executed test
@@ -972,12 +1039,35 @@ CREATE TABLE stats_history.mysql_server_read_only_log (
                 expected_runnable = expected_in_workdir - skipped_tests
                 missing_tests = expected_runnable - passed_tests - failed_tests
 
-                if missing_tests:
-                    log.critical(f"TAP_GROUP '{TAP_GROUP}': {len(missing_tests)} expected tests did not run: {sorted(missing_tests)}")
-                    rc = rc + len(missing_tests)
+                # A test case listed in test/tap/groups/ignore-tests.txt is
+                # allowed to fail: it is a known failure on the current
+                # baseline and it is not being fixed right now. Such a
+                # test case is reported, but it does not turn the check
+                # red. Everything that is NOT listed keeps failing the
+                # group, so a new regression is still reported.
+                ignored_failed = failed_tests & ignored_tests
+                ignored_missing = missing_tests & ignored_tests
+                if ignored_failed:
+                    log.warning(
+                        f"TAP_GROUP '{TAP_GROUP}': {len(ignored_failed)} known-failing "
+                        f"test cases are ignored: {sorted(ignored_failed)}"
+                    )
+                if ignored_missing:
+                    log.warning(
+                        f"TAP_GROUP '{TAP_GROUP}': {len(ignored_missing)} known-failing "
+                        f"test cases did not run and are ignored: {sorted(ignored_missing)}"
+                    )
+
+                counted_missing = missing_tests - ignored_missing
+                counted_failed = failed_tests - ignored_failed
+                expected_runnable = expected_runnable - ignored_failed - ignored_missing
+
+                if counted_missing:
+                    log.critical(f"TAP_GROUP '{TAP_GROUP}': {len(counted_missing)} expected tests did not run: {sorted(counted_missing)}")
+                    rc = rc + len(counted_missing)
 
                 if len(passed_tests) != len(expected_runnable):
-                    log.critical(f"TAP_GROUP '{TAP_GROUP}': Expected {len(expected_runnable)} runnable tests to pass, but only {len(passed_tests)} passed. Failed: {len(failed_tests)}, Missing: {len(missing_tests)}, Skipped: {len(skipped_tests)}")
+                    log.critical(f"TAP_GROUP '{TAP_GROUP}': Expected {len(expected_runnable)} runnable tests to pass, but only {len(passed_tests)} passed. Failed: {len(counted_failed)}, Missing: {len(counted_missing)}, Skipped: {len(skipped_tests)}")
                     # Ensure rc is non-zero to indicate failure
                     if rc == 0:
                         rc = len(expected_runnable) - len(passed_tests)

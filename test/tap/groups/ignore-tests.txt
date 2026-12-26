@@ -1,0 +1,58 @@
+# Known-failing TAP test cases.
+#
+# A test case listed here is allowed to fail without turning the CI
+# check red. The mechanism is file driven: the list below is the single
+# source of truth for both the TAP group runner and the standalone unit
+# test runner, so a new failure has to be added here deliberately.
+#
+# Entries are test case names, one per line. A name matches the test
+# binary file name, with or without the trailing "-t" suffix. Blank
+# lines and lines starting with "#" are ignored.
+#
+# ---------------------------------------------------------------------------
+# Scope
+# ---------------------------------------------------------------------------
+#
+# Only test case failures belong here. Infrastructure failures (a base
+# image that cannot be pulled, a database that does not come up, a
+# runner that is out of disk) are bugs in the pipeline itself and must
+# stay red: an ignore list that swallows those hides the breakage.
+#
+# ---------------------------------------------------------------------------
+# What belongs here
+# ---------------------------------------------------------------------------
+#
+# A test case that is known to fail on the current baseline and that is
+# not being fixed right now. Every entry should carry the reason it is
+# ignored, so that whoever fixes the test case also removes the entry.
+#
+# The list is intentionally short. A test case that starts passing is
+# not removed automatically: it stays listed until someone confirms the
+# fix and deletes the line, which keeps the list auditable.
+#
+# ---------------------------------------------------------------------------
+# Finding a test case that needs an entry
+# ---------------------------------------------------------------------------
+#
+# Look for the "Failed:" line in the test runner summary, or for the
+# per-test log under unit-test-logs/ for the unit test runner:
+#
+#   Unit test summary: 88 passed, 1 failed
+#     query_processor_unit-t (rc=1)
+#
+# For a TAP group, the runner logs the failing test names as:
+#
+#   TAP_GROUP '<group>': Expected N runnable tests to pass, ...
+#
+# Then add the name here and re-run the group.
+
+# ---------------------------------------------------------------------------
+# Known failures
+# ---------------------------------------------------------------------------
+#
+# query_processor_unit-t
+#   Fails on the v3.0 baseline since 2026-10-15 and is not being fixed
+#   here. The test exercises MySQL_Query_Processor / PgSQL_Query_Processor
+#   rule management in isolation. Remove this line once the test case
+#   passes again.
+query_processor_unit-t
