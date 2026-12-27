@@ -18,11 +18,15 @@ if [ "${USE_CCACHE:-0}" = "1" ]; then
     ccache -z
 fi
 
-echo -e "\e[0Ksection_start:$(date +%s):build_proxy[collapsed=true]\r\e[0KBuilding ProxySQL (debug, ASAN)..."
+# shellcheck source=.ci/ci-sections.sh
+source "${REPO_ROOT}/.ci/ci-sections.sh"
+trap 'on_ci_section_exit' EXIT
+
+ci_section_start build_proxy "=== Building ProxySQL (debug, ASAN) ===" collapsed
 make -j"$(nproc)" build_src_debug > /dev/null
 make -j"$(nproc)" -C test/polardb/test-unit OPTZ="-O0 -ggdb -DDEBUG" all > /dev/null
 make -j"$(nproc)" -C test/tap/tests/unit OPTZ="-O0 -ggdb -DDEBUG" debug > /dev/null
-echo -e "\e[0Ksection_end:$(date +%s):build_proxy\r\e[0K"
+ci_section_end build_proxy
 
 if [ "${USE_CCACHE:-0}" = "1" ]; then
     echo "=== ccache statistics ==="

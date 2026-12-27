@@ -38,7 +38,6 @@ chown "$POLARDB_RUN_USER" "$POLARDB_BASE_DIR"
 # local file system replaces PolarFS. The tests use SSL connections. Some
 # build.sh versions enable the PX optimizer even in minimal mode, which
 # needs xerces-c; the extra flags come last, so they turn it off.
-echo "=== Building Polar ==="
 cd "$POLAR_SRC_DIR"
 build_args=(--prefix="$POLARDB_BASE_DIR" --debug=on -m
     --ec="--with-ssl=openssl --disable-polar-px" --ni)
