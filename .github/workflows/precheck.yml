@@ -5,8 +5,9 @@ name: precheck
 # reported as annotations and PR comments.
 #
 # The checks are deliberately narrow. They police the shape of a change
-# (commit messages, whitespace, changelog) rather than the correctness of
-# the code, which the CI-* workflows cover.
+# (commit messages, whitespace, changelog) and of the tree it leads to
+# (TAP group registration, POLAR_VERSION) rather than the correctness of
+# the code, which the test workflows cover.
 #
 # The check scripts live in .ci/ and are shared with the downstream fork, so
 # they are imported into v3.0 unchanged. This workflow only provides the
@@ -131,3 +132,13 @@ jobs:
           .ci/check-merges.sh \
             "${{ steps.range.outputs.base }}" \
             "${{ steps.range.outputs.head }}"
+
+      # The source checks look at the checked-out tree, not at a range of
+      # commits, so they run even when the range cannot be resolved.
+      - name: Check TAP group registration
+        if: ${{ !cancelled() }}
+        run: .ci/check-tap-groups.sh
+
+      - name: Check POLAR_VERSION
+        if: ${{ !cancelled() }}
+        run: .ci/check-polar-version.sh

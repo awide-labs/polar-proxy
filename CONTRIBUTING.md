@@ -379,6 +379,8 @@ per rule:
 - commit messages against the Conventional Commits format
 - added lines against the trailing whitespace rule
 - user-visible changes against the changelog requirement
+- the TAP test registration in `test/tap/groups/` against its lints
+- `POLAR_VERSION` against the releases in `POLAR_CHANGELOG.md`
 
 A failing check reports each offending commit with the reason. Warnings do
 not fail the check, but they are recorded as workflow annotations, added to
@@ -398,6 +400,8 @@ checks run locally, so they can be run before pushing:
 .ci/check-commit-format.sh origin/v3.0
 .ci/check-trailing-whitespace.sh origin/v3.0
 .ci/check-changelog.sh origin/v3.0
+.ci/check-tap-groups.sh
+.ci/check-polar-version.sh
 ```
 
 Each check runs even when an earlier one failed, so a single run reports
