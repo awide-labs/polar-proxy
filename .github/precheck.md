@@ -4,8 +4,9 @@ The contribution rules documented in
 [CONTRIBUTING.md](../CONTRIBUTING.md) are enforced automatically on every pull
 request by the `precheck` workflow
 ([`workflows/precheck.yml`](workflows/precheck.yml)). It polices the *shape*
-of a change — commit messages, whitespace, changelog entries — not the
-correctness of the code, which the `CI-*` workflows cover.
+of a change — commit messages, whitespace, changelog entries — and of the
+tree it leads to — TAP group registration, `POLAR_VERSION` — not the
+correctness of the code, which the test workflows cover.
 
 The check scripts themselves live in
 [`.ci/`](../.ci) and are shared with the downstream fork, so they are
@@ -25,8 +26,16 @@ checks with it as their arguments:
 .ci/check-merges.sh origin/v3.0 HEAD
 ```
 
+Two more checks look at the checked-out tree instead of at commits, so they
+take no range and run even when the range cannot be resolved:
+
+```bash
+.ci/check-tap-groups.sh     # groups.json format, registration, group infra
+.ci/check-polar-version.sh  # POLAR_VERSION vs the releases in POLAR_CHANGELOG.md
+```
+
 Each script prints its findings and exits with a status. An error fails the
-check; a warning does not. The four checks run as separate steps, and each of
+check; a warning does not. The checks run as separate steps, and each of
 them runs even when an earlier one failed, so one run reports every problem
 instead of only the first.
 
@@ -75,6 +84,8 @@ The same checks run in CI, so they can be run before pushing:
 .ci/check-commit-format.sh origin/v3.0
 .ci/check-trailing-whitespace.sh origin/v3.0
 .ci/check-changelog.sh origin/v3.0
+.ci/check-tap-groups.sh
+.ci/check-polar-version.sh
 ```
 
 `origin` is the `awide-labs/polar-proxy` remote. The checks need the full
