@@ -1541,7 +1541,8 @@ snapshot() {
         PolarDB_Split_Rejected_No_Marker
         PolarDB_Txn_Became_Splittable PolarDB_Txn_Lost_Splittable PolarDB_Txn_Committed_With_Split
         PolarDB_Txn_Committed_No_Split PolarDB_Queries_In_Splittable_Txn PolarDB_Queries_Split_Eligible
-        PolarDB_XIDs_Received PolarDB_Split_WAL_Pending PolarDB_Split_Invariant_Violations
+        PolarDB_XIDs_Received PolarDB_Split_WAL_Pending PolarDB_Split_WAL_Pending_Replica_Confirmed
+        PolarDB_Split_Invariant_Violations
         PolarDB_Server_LSN_Updates_From_RFQ PolarDB_LSN_Updates_From_Monitor
         PolarDB_Monitor_Health_Invalid_Role PolarDB_Monitor_Health_Invalid_Values
         PolarDB_LSN_Stale_Count
@@ -2348,6 +2349,8 @@ SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $test_id;
 BEGIN;
 INSERT INTO $TEST_TABLE VALUES ($test_id, 'combined_split$CASE_NUM') ON CONFLICT (id) DO UPDATE SET data = 'combined_split$CASE_NUM';
 \sleep ${sleep_ms}ms
+/* route=primary */
+SELECT test_helpers.wait_for_wal_flush();
 SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $test_id;
 SELECT COUNT(*) FROM $TEST_TABLE WHERE id = $test_id;
 COMMIT;
