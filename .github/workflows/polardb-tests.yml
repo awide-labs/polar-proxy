@@ -1,0 +1,263 @@
+# PolarDB test CI.
+#
+# The test suite itself lives in the shared .ci/ scripts, which the
+# downstream fork runs as well; this workflow only builds the CI image and
+# calls them. The improvements of those scripts - the fail-loud binary and
+# libpq checks, the collection of the server logs, the extended-protocol
+# helper and the retry reporting - live in .ci/ as well, so both forks get
+# them.
+#
+# The second job runs the unit tests under ASAN, with the same shared
+# scripts, the same image and the same compiler cache.
+#
+# Triggers:
+#   pull_request       every PR against v3.0 that touches the code below
+#   push               every push to v3.0 that touches the code below
+#   workflow_dispatch   manual runs
+#
+# The paths filter keeps a documentation-only change from starting a job
+# that builds PolarDB and ProxySQL from source.
+
+name: PolarDB Tests
+
+on:
+  pull_request:
+    branches:
+      - v3.0
+    paths:
+      - 'lib/**'
+      - 'include/**'
+      - 'src/**'
+      - 'deps/**'
+      - 'test/polardb/**'
+      - 'test/tap/**'
+      - 'test/infra/**'
+      - '.ci/**'
+      - '.github/workflows/polardb-tests.yml'
+  push:
+    branches:
+      - v3.0
+    paths:
+      - 'lib/**'
+      - 'include/**'
+      - 'src/**'
+      - 'deps/**'
+      - 'test/polardb/**'
+      - 'test/tap/**'
+      - 'test/infra/**'
+      - '.ci/**'
+      - '.github/workflows/polardb-tests.yml'
+  workflow_dispatch:
+
+# A new push to the same branch cancels the previous run: the build is
+# expensive and an outdated run has no value.
+concurrency:
+  group: polardb-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  polardb-tests:
+    name: PolarDB test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    env:
+      POLAR_REPO_URL: https://github.com/awide-labs/polar.git
+      POLAR_REF: POLARDB_17_STABLE
+      # The compiler cache is mounted into the container. The cluster data
+      # stays in the container and is not cached.
+      USE_CCACHE: '1'
+      CCACHE_DIR: /cache/ccache
+      CCACHE_HOST_DIR: ${{ runner.temp }}/polardb-ccache
+      # The ProxySQL listeners of the test shards have to stay below the
+      # ephemeral port range of Linux (32768-60999): the kernel hands the
+      # listener port out as the source port of an outgoing connection, and
+      # the listener cannot bind its own port anymore.
+      POLARDB_PARALLEL_PORT_BASE: '10000'
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          # The vendored PostgreSQL tarball and the PolarDB patches are
+          # tracked in git, so a shallow checkout is enough. The submodules
+          # are not needed: the optional sysbench RFQ tool is not part of
+          # this job.
+          fetch-depth: 1
+
+      - name: Resolve the PolarDB commit
+        id: polar
+        run: |
+          sha=$(git ls-remote "$POLAR_REPO_URL" "refs/heads/$POLAR_REF" | cut -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "PolarDB $POLAR_REF is at $sha"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_HOST_DIR }}
+          # The PolarDB commit is part of the key: a new PolarDB version
+          # compiles with other flags, and the cache of the old one does
+          # not help. The unit test job uses the same key, so that the two
+          # jobs share the cache.
+          key: polardb-ccache-${{ github.ref_name }}-${{ steps.polar.outputs.sha }}
+          restore-keys: |
+            polardb-ccache-${{ github.ref_name }}-
+            polardb-ccache-
+
+      - name: Build the CI container image
+        run: |
+          docker build \
+            --file .ci/docker/ubuntu-26.04/Dockerfile \
+            --tag polar-proxy-ci:ubuntu-26.04 \
+            .ci
+
+      - name: Run the PolarDB test suite
+        run: |
+          mkdir -p "$CCACHE_HOST_DIR"
+          docker run --rm --entrypoint bash \
+            --volume "$PWD:/src" \
+            --workdir /src \
+            --volume "$CCACHE_HOST_DIR:/cache/ccache" \
+            --env POLAR_REPO_URL="$POLAR_REPO_URL" \
+            --env POLAR_REF="$POLAR_REF" \
+            --env POLARDB_CI_LOG_DIR=/src/ci-logs \
+            --env POLARDB_PARALLEL_PORT_BASE="$POLARDB_PARALLEL_PORT_BASE" \
+            --env USE_CCACHE="$USE_CCACHE" \
+            --env CCACHE_DIR="$CCACHE_DIR" \
+            --env CI_SECTIONS_HOOK=.github/ci-sections.sh \
+            --env HOST_UID="$(id -u)" \
+            --env HOST_GID="$(id -g)" \
+            polar-proxy-ci:ubuntu-26.04 -c '
+              set -e
+              # The scripts run as root in the container, on a checkout that
+              # belongs to the runner user.
+              git config --global --add safe.directory "*"
+              # The log sections of the shared scripts.
+              source .ci/ci-sections.sh
+              # The build writes into the checkout and into the cache
+              # directory. Give them back to the runner user at the end, so
+              # that the runner can remove them.
+              trap "on_ci_section_exit; chown -R ${HOST_UID}:${HOST_GID} /src /cache/ccache 2>/dev/null || true" EXIT
+              ci_section_start build_polar "=== Building Polar ===" collapsed
+              .ci/build-polar.sh
+              ci_section_end build_polar
+              ci_section_start build_proxy "=== Building ProxySQL (PolarDB, debug) ===" collapsed
+              .ci/build.sh POLARDB_DEBUG=1
+              ci_section_end build_proxy
+              .ci/setup-polardb-cluster.sh
+              .ci/run-polardb-tests.sh'
+
+      - name: Save the compiler cache
+        # The cache is saved even when the job failed: a failing run is the
+        # one that needs the next run to be fast.
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_HOST_DIR }}
+          key: polardb-ccache-${{ github.ref_name }}-${{ steps.polar.outputs.sha }}
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polardb-ci-logs-${{ github.run_id }}
+          path: ci-logs/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Summarize the test result
+        if: always()
+        run: |
+          if [ -f ci-logs/summary.txt ]; then
+            echo "### PolarDB test summary" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat ci-logs/summary.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No summary.txt was produced; the job failed before the test phase." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  unit-tests-asan:
+    name: Unit tests under ASAN
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+
+    env:
+      POLAR_REPO_URL: https://github.com/awide-labs/polar.git
+      POLAR_REF: POLARDB_17_STABLE
+      # The same compiler cache as the PolarDB job: the two jobs build
+      # different configurations of ProxySQL, and the cache holds both.
+      USE_CCACHE: '1'
+      CCACHE_DIR: /cache/ccache
+      CCACHE_HOST_DIR: ${{ runner.temp }}/polardb-ccache
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Resolve the PolarDB commit
+        id: polar
+        run: |
+          sha=$(git ls-remote "$POLAR_REPO_URL" "refs/heads/$POLAR_REF" | cut -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "PolarDB $POLAR_REF is at $sha"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_HOST_DIR }}
+          # The same key as the PolarDB job, so that the two jobs share the
+          # cache instead of writing one entry each.
+          key: polardb-ccache-${{ github.ref_name }}-${{ steps.polar.outputs.sha }}
+          restore-keys: |
+            polardb-ccache-${{ github.ref_name }}-
+            polardb-ccache-
+
+      - name: Build the CI container image
+        run: |
+          docker build \
+            --file .ci/docker/ubuntu-26.04/Dockerfile \
+            --tag polar-proxy-ci:ubuntu-26.04 \
+            .ci
+
+      - name: Run the unit tests under ASAN
+        run: |
+          mkdir -p "$CCACHE_HOST_DIR"
+          docker run --rm --entrypoint bash \
+            --volume "$PWD:/src" \
+            --workdir /src \
+            --volume "$CCACHE_HOST_DIR:/cache/ccache" \
+            --env POLAR_REPO_URL="$POLAR_REPO_URL" \
+            --env POLAR_REF="$POLAR_REF" \
+            --env USE_CCACHE="$USE_CCACHE" \
+            --env CCACHE_DIR="$CCACHE_DIR" \
+            --env CI_SECTIONS_HOOK=.github/ci-sections.sh \
+            --env HOST_UID="$(id -u)" \
+            --env HOST_GID="$(id -g)" \
+            polar-proxy-ci:ubuntu-26.04 -c '
+              set -e
+              git config --global --add safe.directory "*"
+              trap "chown -R ${HOST_UID}:${HOST_GID} /src /cache/ccache 2>/dev/null || true" EXIT
+              .ci/run-unit-tests-asan.sh'
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_HOST_DIR }}
+          key: polardb-ccache-${{ github.ref_name }}-${{ steps.polar.outputs.sha }}
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-logs-${{ github.run_id }}
+          path: ci-logs/
+          retention-days: 14
+          if-no-files-found: warn
